@@ -78,6 +78,7 @@ class LivePreview(QObject):
             self.active = True
             self.canvas.extentsChanged.connect(self.request)
             QgsProject.instance().layerWillBeRemoved.connect(self._layer_removed)
+        self._set_visible(True)
         self.request()
 
     def stop(self):
@@ -93,6 +94,11 @@ class LivePreview(QObject):
         self.src = None
         if self.task is not None:
             self.task.cancel()
+        self._set_visible(False)   # la couche d'apercu reste dans le projet, simplement desactivee
+
+    def remove(self):
+        """Arret definitif : retire la couche d'apercu du projet et supprime les fichiers temporaires."""
+        self.stop()
         if self.layer is not None:
             try:
                 QgsProject.instance().removeMapLayer(self.layer.id())
@@ -100,6 +106,13 @@ class LivePreview(QObject):
                 pass
             self.layer = None
         self._cleanup(keep=None)
+
+    def _set_visible(self, visible):
+        if self.layer is None:
+            return
+        node = QgsProject.instance().layerTreeRoot().findLayer(self.layer.id())
+        if node is not None:
+            node.setItemVisibilityChecked(visible)
 
     def _layer_removed(self, layer_id):
         if self.layer is not None and self.layer.id() == layer_id:

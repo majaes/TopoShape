@@ -66,7 +66,7 @@ class TopoShapePlugin:
             self.toolbar.deleteLater()
             self.toolbar = None
             if self.dialog is not None:
-                self.dialog.preview.stop()
+                self.dialog.preview.remove()
                 self.dialog.close()
             self.dialog = None
             self.action = None

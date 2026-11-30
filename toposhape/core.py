@@ -101,13 +101,19 @@ def auto_z_range(band, W, H, nodata):
 LEVELS = {
     "faible": dict(detail_radius=12.0, local_mix=0.25, contrast=0.9, smooth=1.5),
     "moyen": dict(detail_radius=6.0, local_mix=0.45, contrast=1.15, smooth=0.0),
-    "rugueux": dict(detail_radius=3.0, local_mix=0.65, contrast=1.5, smooth=0.0),
 }
 
 
 def params_for_level(level, band=1):
-    """Parametres predefinis : 'faible' (relief doux), 'moyen', 'rugueux' (micro-relief marque)."""
+    """Parametres predefinis : 'faible' (relief doux) ou 'moyen'."""
     return ReliefParams(band=band, **LEVELS[level])
+
+
+def params_for_detail(t, band=1):
+    """Niveau de detail continu : t=0 -> 'faible', t=1 -> 'moyen' (interpolation lineaire)."""
+    t = min(1.0, max(0.0, float(t)))
+    a, b = LEVELS["faible"], LEVELS["moyen"]
+    return ReliefParams(band=band, **{k: a[k] + (b[k] - a[k]) * t for k in a})
 
 
 # --------------------------------------------------------------------------- #

@@ -25,13 +25,6 @@ HELP_URL = "https://github.com/majaes/TopoShape#readme"
 ALG_ID = "toposhape:revealrelief"
 ICON = os.path.join(os.path.dirname(__file__), "icon.svg")
 
-LEVEL_TEXT = {
-    "faible": "Relief doux : grandes formes, bruit SRTM atténué.",
-    "moyen": "Équilibré : reliefs et vallées bien lisibles (recommandé).",
-    "rugueux": "Micro-relief marqué : talwegs, rebords et textures très contrastés.",
-}
-
-
 def _storage_save():
     try:
         return QgsFileWidget.StorageMode.SaveFile
@@ -59,70 +52,43 @@ class LabeledSlider(QWidget):
     def __init__(self, lo, hi, value, decimals=1, step=1.0, suffix="", parent=None):
         super().__init__(parent)
         self._lo, self._step, self._dec, self._suffix = float(lo), float(step), decimals, suffix
+        self._default = float(value)
         self._slider = QSlider(Qt.Orientation.Horizontal)
         self._slider.setRange(0, int(round((hi - lo) / step)))
         self._label = QLabel()
         self._label.setMinimumWidth(56)
         self._label.setAlignment(Qt.AlignmentFlag.AlignRight | Qt.AlignmentFlag.AlignVCenter)
+        self._reset = QToolButton()
+        self._reset.setAutoRaise(True)
+        self._reset.setIcon(QgsApplication.getThemeIcon("/mActionUndo.svg"))
+        self._reset.setToolTip("Réinitialiser à la valeur par défaut")
+        self._reset.clicked.connect(self.reset)
         lay = QHBoxLayout(self)
         lay.setContentsMargins(0, 0, 0, 0)
         lay.addWidget(self._slider, 1)
         lay.addWidget(self._label)
+        lay.addWidget(self._reset)
         self._slider.valueChanged.connect(self._changed)
         self.setValue(value)
 
-    def _changed(self, i):
+    def _refresh(self):
         v = self.value()
         self._label.setText("%.*f%s" % (self._dec, v, self._suffix))
-        self.valueChanged.emit(v)
+        self._reset.setEnabled(abs(v - self._default) > 1e-9)
+
+    def _changed(self, i):
+        self._refresh()
+        self.valueChanged.emit(self.value())
 
     def value(self):
         return round(self._lo + self._slider.value() * self._step, 6)
 
     def setValue(self, v):
         self._slider.setValue(int(round((float(v) - self._lo) / self._step)))
-        self._label.setText("%.*f%s" % (self._dec, self.value(), self._suffix))
+        self._refresh()
 
-
-class LevelSlider(QWidget):
-    """Curseur a positions discretes (Faible / Moyen / Rugueux) ; API proche d'un QComboBox."""
-
-    currentIndexChanged = pyqtSignal(int)
-
-    def __init__(self, items, index=0, parent=None):
-        super().__init__(parent)
-        self._items = list(items)
-        self._slider = QSlider(Qt.Orientation.Horizontal)
-        self._slider.setRange(0, len(self._items) - 1)
-        self._slider.setPageStep(1)
-        self._slider.setTickPosition(QSlider.TickPosition.TicksBelow)
-        self._slider.setTickInterval(1)
-        self._label = QLabel()
-        self._label.setMinimumWidth(70)
-        self._label.setAlignment(Qt.AlignmentFlag.AlignRight | Qt.AlignmentFlag.AlignVCenter)
-        lay = QHBoxLayout(self)
-        lay.setContentsMargins(0, 0, 0, 0)
-        lay.addWidget(self._slider, 1)
-        lay.addWidget(self._label)
-        self._slider.valueChanged.connect(self._changed)
-        self.setCurrentIndex(index)
-
-    def _changed(self, i):
-        self._label.setText(self._items[i][1])
-        self.currentIndexChanged.emit(i)
-
-    def currentIndex(self):
-        return self._slider.value()
-
-    def currentData(self):
-        return self._items[self._slider.value()][0]
-
-    def currentText(self):
-        return self._items[self._slider.value()][1]
-
-    def setCurrentIndex(self, i):
-        self._slider.setValue(i)
-        self._label.setText(self._items[self._slider.value()][1])
+    def reset(self):
+        self.setValue(self._default)
 
 
 def _spin(lo, hi, value, decimals=1, step=1.0):
@@ -181,12 +147,8 @@ class ReliefDialog(QDialog):
         v.addWidget(self.lbl_info)
 
         self._label("Niveau de détail du relief", v)
-        self.cmb_level = LevelSlider((("faible", "Faible"), ("moyen", "Moyen"), ("rugueux", "Rugueux")), 1)
-        v.addWidget(self.cmb_level)
-        self.lbl_level = QLabel()
-        self.lbl_level.setWordWrap(True)
-        self.lbl_level.setEnabled(False)
-        v.addWidget(self.lbl_level)
+        self.sl_detail = LabeledSlider(0, 100, 100, 0, 1, " %")
+        v.addWidget(self.sl_detail)
 
         self.chk_live = QCheckBox("Aperçu en temps réel (zone visible de la carte)")
         self.chk_live.setToolTip("Recalcule automatiquement la couche d'aperçu à chaque changement de réglage "
@@ -240,7 +202,7 @@ class ReliefDialog(QDialog):
                         ("Altitude de l'éclairage (°)", self.sp_alt),
                         ("Dispersion de l'éclairage (°, 0 = ombrage classique)", self.sp_spread),
                         ("Facteur Z (exagération verticale)", self.sp_z),
-                        ("Lissage préalable (pixels, 0 = aucun)", self.sp_smooth)):
+                        ("Lissage supplémentaire (pixels, 0 = aucun)", self.sp_smooth)):
             self._label(text, av)
             av.addWidget(w)
         v.addWidget(self.adv)
@@ -299,11 +261,11 @@ class ReliefDialog(QDialog):
         self.btn_cancel.clicked.connect(self.cancel)
         self.btn_help.clicked.connect(lambda: QDesktopServices.openUrl(QUrl(HELP_URL)))
         self.cmb.currentIndexChanged.connect(self._on_source_changed)
-        self.cmb_level.currentIndexChanged.connect(self._on_level_changed)
+        self.sl_detail.valueChanged.connect(self._on_level_changed)
         self.cmb_mode.currentIndexChanged.connect(self._on_mode_changed)
         # --- apercu en temps reel : tout changement de reglage relance le calcul
         self.chk_live.toggled.connect(self._live_sync)
-        for sig in (self.cmb_level.currentIndexChanged, self.cmb_mode.currentIndexChanged,
+        for sig in (self.sl_detail.valueChanged, self.cmb_mode.currentIndexChanged,
                     self.cmb_pal.currentIndexChanged, self.chk_zauto.toggled,
                     self.sp_az.valueChanged, self.sp_alt.valueChanged, self.sp_spread.valueChanged,
                     self.sp_z.valueChanged, self.sp_smooth.valueChanged, self.sp_gain.valueChanged,
@@ -413,15 +375,7 @@ class ReliefDialog(QDialog):
         self.preview.stop()
         super().done(result)
 
-    def _on_level_changed(self):
-        level = self.cmb_level.currentData()
-        self.lbl_level.setText(LEVEL_TEXT[level])
-        p = core.params_for_level(level)
-        self.sp_az.setValue(p.azimuth)
-        self.sp_alt.setValue(p.altitude)
-        self.sp_spread.setValue(p.spread)
-        self.sp_z.setValue(p.z_factor)
-        self.sp_smooth.setValue(p.smooth)
+    def _on_level_changed(self, *_):
         self._update_name()
 
     def _on_mode_changed(self, *_):
@@ -436,7 +390,7 @@ class ReliefDialog(QDialog):
         d = self.current()
         if d:
             kind = "couleur" if self.cmb_mode.currentData() == "couleur" else "relief"
-            self.txt_name.setText("%s_%s_%s" % (d["name"], kind, self.cmb_level.currentData()))
+            self.txt_name.setText("%s_%s_detail%d" % (d["name"], kind, round(self.sl_detail.value())))
 
     def _update_run_state(self):
         busy = self._task is not None
@@ -445,12 +399,12 @@ class ReliefDialog(QDialog):
 
     # ------------------------------------------------------------ parametres
     def build_params(self):
-        p = core.params_for_level(self.cmb_level.currentData())
+        p = core.params_for_detail(self.sl_detail.value() / 100.0)
         p.azimuth = self.sp_az.value()
         p.altitude = self.sp_alt.value()
         p.spread = self.sp_spread.value()
         p.z_factor = self.sp_z.value()
-        p.smooth = self.sp_smooth.value()
+        p.smooth += self.sp_smooth.value()   # lissage du niveau de detail + lissage supplementaire
         p.mode = self.cmb_mode.currentData()
         p.palette = self.cmb_pal.currentData()
         p.relief_gain = self.sp_gain.value()
@@ -521,7 +475,7 @@ class ReliefDialog(QDialog):
         self.log.clear()
         self._log("Algorithme TopoShape : Révéler le relief")
         self._log("Entrée : %s" % d["path"])
-        self._log("Niveau : %s — mode : %s" % (self.cmb_level.currentText(), self.cmb_mode.currentText()))
+        self._log("Niveau de détail : %d %% — mode : %s" % (round(self.sl_detail.value()), self.cmb_mode.currentText()))
         skip = ("band", "tile_size") if p.mode == "couleur" else (
             "band", "tile_size", "mode", "palette", "relief_gain", "tint", "hypso", "zmin", "zmax")
         self._log("Paramètres : %s" % ", ".join("%s=%s" % (k, v) for k, v in dataclasses.asdict(p).items()

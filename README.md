@@ -31,6 +31,10 @@ ou **Extensions ▸ TopoShape**.
 1. **Couche en entrée** : la liste ne propose que les rasters SRTM chargés dans QGIS (1 bande, altitudes
    plausibles, pixel de 10 à 200 m). Le bouton « … » permet d'en choisir un sur le disque.
 2. **Niveau de détail** : *Faible* (relief doux), *Moyen* (équilibré), *Rugueux* (micro-relief marqué).
+   **Mode de rendu** : *Relief* (niveaux de gris) ou *Couleur* : palette d'altitude (Alpin/Imhof, Tropical, Aride,
+   Classique) multipliée par le relief, avec teinte chaude sur les versants éclairés et froide à l'ombre.
+   Réglages : intensité du relief, teinte chaude/froide, intensité de la couleur d'altitude, intervalle
+   d'altitudes (automatique ou manuel). La sortie couleur est un GeoTIFF RGBA.
 3. **Sortie** : fichier GeoTIFF optionnel (case « Ouvrir le fichier en sortie » pour l'ajouter au projet), onglet **Journal**, menu **Avancé** (copie de la commande Python), **Paramètres avancés** repliables (éclairage, facteur Z, lissage). Sans chemin, une couche temporaire est créée et ajoutée
    au projet ; le nom de la couche est modifiable.
 

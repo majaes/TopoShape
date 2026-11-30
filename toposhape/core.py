@@ -41,6 +41,60 @@ class ReliefParams:
     local_mix: float = 0.45      # 0 = ombrage seul ... 1 = relief local seul
     contrast: float = 1.15       # gain final
     tile_size: int = 1536
+    # --- mode couleur
+    mode: str = "gris"           # "gris" (8 bits) ou "couleur" (RGBA)
+    palette: str = "imhof"       # cle de PALETTES
+    relief_gain: float = 0.8    # intensite du relief dans l'image couleur
+    tint: float = 0.6            # teinte chaude (eclaire) / froide (ombre)
+    hypso: float = 0.85          # intensite de la couleur d'altitude
+    zmin: float = None           # altitudes de la palette (None = automatique, percentiles 1-99)
+    zmax: float = None
+
+
+# Palettes hypsometriques : (fraction de l'intervalle d'altitudes, (R, V, B) 0-1)
+PALETTES = {
+    "imhof": ("Alpin (Imhof)", [
+        (0.00, (0.52, 0.62, 0.44)), (0.25, (0.70, 0.72, 0.48)), (0.50, (0.80, 0.68, 0.46)),
+        (0.75, (0.64, 0.50, 0.40)), (0.90, (0.83, 0.80, 0.78)), (1.00, (0.96, 0.98, 1.00))]),
+    "tropical": ("Tropical (forêt → hauteurs)", [
+        (0.00, (0.20, 0.42, 0.24)), (0.30, (0.42, 0.60, 0.30)), (0.60, (0.78, 0.74, 0.42)),
+        (0.85, (0.68, 0.50, 0.34)), (1.00, (0.92, 0.88, 0.84))]),
+    "aride": ("Aride (désert)", [
+        (0.00, (0.72, 0.64, 0.46)), (0.35, (0.86, 0.72, 0.52)), (0.70, (0.76, 0.52, 0.36)),
+        (0.90, (0.56, 0.42, 0.35)), (1.00, (0.94, 0.92, 0.88))]),
+    "classique": ("Classique (vert → jaune → brun)", [
+        (0.00, (0.30, 0.55, 0.30)), (0.35, (0.75, 0.80, 0.45)), (0.65, (0.88, 0.75, 0.45)),
+        (0.85, (0.60, 0.42, 0.30)), (1.00, (0.95, 0.95, 0.95))]),
+}
+
+WARM = np.array([1.00, 0.93, 0.78], np.float32)
+COOL = np.array([0.62, 0.72, 0.92], np.float32)
+
+
+def colorize(g, z, p, zmin, zmax):
+    """g : relief gris [0,1] ; z : altitudes ; retourne RGB float32 (h, w, 3) dans [0,1]."""
+    t = np.clip((z - zmin) / max(zmax - zmin, 1e-3), 0.0, 1.0)
+    stops = PALETTES[p.palette][1]
+    xs = [s[0] for s in stops]
+    base = np.stack([np.interp(t, xs, [s[1][c] for s in stops]) for c in range(3)], axis=-1).astype(np.float32)
+    base = 0.78 + float(p.hypso) * (base - 0.78)           # 0 = neutre, 1 = palette pleine
+    s = (g - 0.5) * 2.0                                      # -1 (ombre) .. +1 (eclaire)
+    f = 1.0 + 0.9 * float(p.relief_gain) * s * np.where(s > 0, 0.45, 0.9)
+    sp = np.clip(s, 0, 1)[..., None]
+    sn = np.clip(-s, 0, 1)[..., None]
+    tint = 1.0 + float(p.tint) * (sp * (WARM - 1.0) + sn * (COOL - 1.0))
+    return np.clip(base * f[..., None] * tint, 0.0, 1.0).astype(np.float32)
+
+
+def auto_z_range(band, W, H, nodata):
+    a = band.ReadAsArray(buf_xsize=min(W, 2000), buf_ysize=min(H, 2000)).astype(np.float32)
+    ok = np.isfinite(a) & (a > -500.0) & (a < 9000.0)
+    if nodata is not None:
+        ok &= a != np.float32(nodata)
+    if not ok.any():
+        return 0.0, 1.0
+    lo, hi = np.percentile(a[ok], [1, 99])
+    return float(lo), float(max(hi, lo + 1.0))
 
 
 LEVELS = {
@@ -192,15 +246,22 @@ def run(src_path, dst_path, params=None, feedback=None):
     W, H = src.RasterXSize, src.RasterYSize
     gt, geographic, rx_m, ry_m, _ = _pixel_sizes(src)
 
+    color = p.mode == "couleur"
+    if color:
+        zmin, zmax = p.zmin, p.zmax
+        if zmin is None or zmax is None:
+            zmin, zmax = auto_z_range(band, W, H, nodata)
+
     drv = gdal.GetDriverByName("GTiff")
-    dst = drv.Create(
-        dst_path, W, H, 1, gdal.GDT_Byte,
-        options=["COMPRESS=LZW", "TILED=YES", "BLOCKXSIZE=256", "BLOCKYSIZE=256", "BIGTIFF=IF_SAFER"],
-    )
+    opts = ["COMPRESS=LZW", "TILED=YES", "BLOCKXSIZE=256", "BLOCKYSIZE=256", "BIGTIFF=IF_SAFER"]
+    if color:
+        opts += ["PHOTOMETRIC=RGB", "ALPHA=YES"]
+    dst = drv.Create(dst_path, W, H, 4 if color else 1, gdal.GDT_Byte, options=opts)
     dst.SetGeoTransform(gt)
     dst.SetProjection(src.GetProjection())
     ob = dst.GetRasterBand(1)
-    ob.SetNoDataValue(0)
+    if not color:
+        ob.SetNoDataValue(0)
 
     m = margin_for(p)
     ts = max(256, int(p.tile_size))
@@ -232,7 +293,8 @@ def run(src_path, dst_path, params=None, feedback=None):
                 valid = np.pad(valid, ((pt, pb), (pl, pr)), mode="edge")
 
             if not valid[m:-m or None, m:-m or None].any():
-                ob.WriteArray(np.zeros((y1 - y0, x1 - x0), np.uint8), x0, y0)
+                for b in range(1, dst.RasterCount + 1):
+                    dst.GetRasterBand(b).WriteArray(np.zeros((y1 - y0, x1 - x0), np.uint8), x0, y0)
                 done += 1
                 if feedback is not None:
                     feedback.setProgress(100.0 * done / total)
@@ -251,9 +313,18 @@ def run(src_path, dst_path, params=None, feedback=None):
             res = reveal_tile(arr, valid, dx, dy, p)
             core = res[m:m + (y1 - y0), m:m + (x1 - x0)]
             cv = valid[m:m + (y1 - y0), m:m + (x1 - x0)]
-            byte = np.clip(np.rint(1.0 + core * 254.0), 1, 255).astype(np.uint8)
-            byte[~cv] = 0
-            ob.WriteArray(byte, x0, y0)
+            if color:
+                zc = arr[m:m + (y1 - y0), m:m + (x1 - x0)]
+                rgb = colorize(core, np.where(cv, zc, zmin), p, zmin, zmax)
+                for b in range(3):
+                    ch = np.rint(rgb[..., b] * 255.0).astype(np.uint8)
+                    ch[~cv] = 0
+                    dst.GetRasterBand(b + 1).WriteArray(ch, x0, y0)
+                dst.GetRasterBand(4).WriteArray(np.where(cv, 255, 0).astype(np.uint8), x0, y0)
+            else:
+                byte = np.clip(np.rint(1.0 + core * 254.0), 1, 255).astype(np.uint8)
+                byte[~cv] = 0
+                ob.WriteArray(byte, x0, y0)
 
             done += 1
             if feedback is not None:

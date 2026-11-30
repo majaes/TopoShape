@@ -11,6 +11,7 @@ from qgis.core import (
     QgsProcessingLayerPostProcessorInterface,
     QgsProcessingParameterBand,
     QgsProcessingParameterDefinition,
+    QgsProcessingParameterEnum,
     QgsProcessingParameterNumber,
     QgsProcessingParameterRasterDestination,
     QgsProcessingParameterRasterLayer,
@@ -44,8 +45,8 @@ def _stretch_algo():
 
 def apply_gray_style(layer):
     """Rendu gris fixe 1-255 (0 = pas de donnee)."""
-    if not isinstance(layer, QgsRasterLayer) or not layer.isValid():
-        return
+    if not isinstance(layer, QgsRasterLayer) or not layer.isValid() or layer.bandCount() != 1:
+        return  # les sorties couleur (RGBA) gardent le rendu RVB par defaut
     renderer = QgsSingleBandGrayRenderer(layer.dataProvider(), 1)
     ce = QgsContrastEnhancement(layer.dataProvider().dataType(1))
     ce.setMinimumValue(1)
@@ -75,6 +76,11 @@ class ReliefRevealAlgorithm(QgsProcessingAlgorithm):
     ZFACTOR = "ZFACTOR"
     SMOOTH = "SMOOTH"
     CONTRAST = "CONTRAST"
+    MODE = "MODE"
+    PALETTE = "PALETTE"
+    RELIEF_GAIN = "RELIEF_GAIN"
+    TINT = "TINT"
+    HYPSO = "HYPSO"
     OUTPUT = "OUTPUT"
 
     def createInstance(self):
@@ -102,8 +108,10 @@ class ReliefRevealAlgorithm(QgsProcessingAlgorithm):
             "• Dispersion : ouverture angulaire de l'éclairage (0 = ombrage classique).\n"
             "• Part du relief local : 0 = ombrage seul, 1 = relief local seul.\n"
             "• Rayon du détail : taille (pixels) séparant micro-formes et relief régional.\n"
-            "• Lissage : atténue le bruit SRTM avant calcul.\n\n"
-            "Sortie : GeoTIFF 8 bits (1-255), 0 = pas de donnée. Les MNT en degrés "
+            "• Lissage : atténue le bruit SRTM avant calcul.\n"
+            "• Mode couleur : palette d'altitude multipliée par le relief, avec teinte chaude "
+            "(versants éclairés) et froide (versants à l'ombre).\n\n"
+            "Sortie : GeoTIFF 8 bits (1-255, 0 = pas de donnée) ou RGBA en mode couleur. Les MNT en degrés "
             "(WGS84) sont gérés automatiquement ; traitement par tuiles, adapté aux très grands rasters."
         )
 
@@ -125,6 +133,14 @@ class ReliefRevealAlgorithm(QgsProcessingAlgorithm):
         num(self.ZFACTOR, "Exagération verticale", 1.0, 0.1, 50.0, advanced=True)
         num(self.SMOOTH, "Lissage préalable (pixels, 0 = aucun)", 0.0, 0.0, 10.0, advanced=True)
         num(self.CONTRAST, "Contraste", 1.15, 0.3, 4.0, advanced=True)
+        self.addParameter(QgsProcessingParameterEnum(
+            self.MODE, "Mode de rendu", ["Relief (niveaux de gris)", "Couleur (RGB)"], False, 0))
+        self.addParameter(QgsProcessingParameterEnum(
+            self.PALETTE, "Palette de couleurs (mode couleur)",
+            [v[0] for v in core.PALETTES.values()], False, 0))
+        num(self.RELIEF_GAIN, "Intensité du relief (mode couleur)", 0.8, 0.0, 2.0)
+        num(self.TINT, "Teinte chaude / froide (mode couleur)", 0.6, 0.0, 1.0)
+        num(self.HYPSO, "Intensité de la couleur d'altitude (mode couleur)", 0.85, 0.0, 1.0)
         self.addParameter(QgsProcessingParameterRasterDestination(self.OUTPUT, "Relief révélé"))
 
     def processAlgorithm(self, parameters, context, feedback):
@@ -145,6 +161,11 @@ class ReliefRevealAlgorithm(QgsProcessingAlgorithm):
             z_factor=self.parameterAsDouble(parameters, self.ZFACTOR, context),
             smooth=self.parameterAsDouble(parameters, self.SMOOTH, context),
             contrast=self.parameterAsDouble(parameters, self.CONTRAST, context),
+            mode="couleur" if self.parameterAsEnum(parameters, self.MODE, context) == 1 else "gris",
+            palette=list(core.PALETTES)[self.parameterAsEnum(parameters, self.PALETTE, context)],
+            relief_gain=self.parameterAsDouble(parameters, self.RELIEF_GAIN, context),
+            tint=self.parameterAsDouble(parameters, self.TINT, context),
+            hypso=self.parameterAsDouble(parameters, self.HYPSO, context),
         )
         feedback.pushInfo("Source : %s" % src)
         try:

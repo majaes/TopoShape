@@ -10,14 +10,14 @@ import time
 
 from qgis.core import Qgis, QgsApplication, QgsIconUtils, QgsProject, QgsRasterLayer
 from qgis.gui import QgsCollapsibleGroupBox, QgsDoubleSpinBox, QgsFileWidget
-from qgis.PyQt.QtCore import Qt, pyqtSignal
+from qgis.PyQt.QtCore import Qt, QTimer, pyqtSignal
 from qgis.PyQt.QtGui import QIcon
 from qgis.PyQt.QtWidgets import (
-    QButtonGroup, QCheckBox, QComboBox, QFileDialog, QFormLayout, QHBoxLayout, QLabel, QProgressBar,
+    QButtonGroup, QCheckBox, QComboBox, QFileDialog, QFormLayout, QHBoxLayout, QLabel, QMessageBox, QProgressBar,
     QPushButton, QScrollArea, QSlider, QTabWidget, QTextBrowser, QTextEdit, QToolButton, QVBoxLayout, QWidget,
 )
 
-from . import core, detect, i18n, updates
+from . import core, detect, i18n, log, updates
 from .about import about_html
 from .i18n import tr
 from .palette_widget import PaletteEditor, _icon_button
@@ -134,6 +134,26 @@ class ReliefDialog(QWidget):
         self._build()
         self.refresh_layers()
         i18n.add_listener(self.retranslate)
+        # the layer list follows the project: layers loaded or removed after the panel opened are picked up
+        self._project_timer = QTimer(self)
+        self._project_timer.setSingleShot(True)
+        self._project_timer.timeout.connect(self.refresh_layers)
+        project = QgsProject.instance()
+        project.layersAdded.connect(self._schedule_refresh)
+        project.layersRemoved.connect(self._schedule_refresh)
+
+    def _schedule_refresh(self, *_):
+        self._project_timer.start(200)    # debounced: several layers are often added at once
+
+    def disconnect_project(self):
+        """Stops following the project (plugin unloaded)."""
+        project = QgsProject.instance()
+        for sig in (project.layersAdded, project.layersRemoved):
+            try:
+                sig.disconnect(self._schedule_refresh)
+            except (TypeError, RuntimeError):
+                pass   # already disconnected
+        self._project_timer.stop()
 
     # ------------------------------------------------------------------ i18n helpers
     def _t(self, setter, text):
@@ -519,13 +539,9 @@ class ReliefDialog(QWidget):
         self.chk_open.setChecked(True)
         self.palette.reset()
         try:
-            from osgeo import gdal
-
-            ds = gdal.Open(path)
-            b = ds.GetRasterBand(1)
-            self.palette.set_range(*core.auto_z_range(b, ds.RasterXSize, ds.RasterYSize, b.GetNoDataValue()))
-        except Exception:  # noqa: BLE001
-            pass
+            self.palette.set_range(*core.source_zrange(path))
+        except core.RasterError as e:
+            log.warning("Cannot read the elevation range of %s: %s" % (path, e))   # default palette range is kept
 
     # ------------------------------------------------------- live preview
     def _live_on(self):
@@ -625,6 +641,13 @@ class ReliefDialog(QWidget):
             return
         from .runner import start_relief_task
 
+        out = self.output_path()
+        if out and os.path.exists(out):
+            answer = QMessageBox.question(
+                self, "TopoShape", tr("The file “%s” already exists. Overwrite it?") % out,
+                QMessageBox.StandardButton.Yes | QMessageBox.StandardButton.No, QMessageBox.StandardButton.No)
+            if answer != QMessageBox.StandardButton.Yes:
+                return
         p = self.build_params()
         name = self.next_layer_name()
         self.chk_live.setChecked(False)   # the full computation replaces the preview layer
@@ -655,7 +678,8 @@ class ReliefDialog(QWidget):
 
         d = self.current()
         default = "%s_%s.png" % (d["name"] if d else "relief", tr("legend"))
-        path, _ = QFileDialog.getSaveFileName(self, tr("Export the legend"), default, "PNG (*.png);;JPEG (*.jpg *.jpeg)")
+        path, _ = QFileDialog.getSaveFileName(
+            self, tr("Export the legend"), default, "PNG (*.png);;JPEG (*.jpg *.jpeg)")
         if not path:
             return
         if not path.lower().endswith((".png", ".jpg", ".jpeg")):

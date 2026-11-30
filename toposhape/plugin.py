@@ -1,7 +1,7 @@
 # -*- coding: utf-8 -*-
 # SPDX-License-Identifier: GPL-3.0-or-later
 # Copyright (C) 2026 ANABA MANGA
-"""Plugin TopoShape : fournisseur Traitement + action menu Raster / barre d'outils."""
+"""TopoShape plugin: Processing provider + menu / toolbar action."""
 
 import os
 
@@ -10,12 +10,12 @@ from qgis.gui import QgsDockWidget
 from qgis.PyQt.QtCore import QTimer, Qt
 from qgis.PyQt.QtGui import QIcon
 
-try:  # Qt6 : QAction est dans QtGui ; Qt5 : dans QtWidgets
+try:  # Qt6: QAction is in QtGui; Qt5: in QtWidgets
     from qgis.PyQt.QtGui import QAction
 except ImportError:  # pragma: no cover
     from qgis.PyQt.QtWidgets import QAction
 
-from . import i18n, tempclean
+from . import i18n, log, tempclean
 from .i18n import tr
 from .algorithm import ReliefRevealAlgorithm
 
@@ -60,9 +60,9 @@ class TopoShapePlugin:
     def initGui(self):
         self.provider = TopoShapeProvider()
         QgsApplication.processingRegistry().addProvider(self.provider)
-        # nettoyage du dossier temporaire : restes des sessions precedentes au demarrage,
-        # fichiers de cette session a la fermeture de QGIS ou a la desactivation du plugin
-        QTimer.singleShot(3000, tempclean.cleanup)
+        # temporary folder cleanup: leftovers of earlier sessions at startup (never this process's own files, a panel
+        # opened meanwhile may already use them), this session's files on QGIS exit or plugin deactivation
+        QTimer.singleShot(3000, lambda: tempclean.cleanup(include_own=False))
         QgsApplication.instance().aboutToQuit.connect(self._clean_temp)
 
         self.action = QAction(QIcon(ICON), "TopoShape", self.iface.mainWindow())
@@ -73,7 +73,7 @@ class TopoShapePlugin:
         self.toolbar = self.iface.addToolBar("TopoShape")
         self.toolbar.setObjectName("TopoShapeToolbar")
         self.toolbar.addAction(self.action)
-        # Entrees directes (sans sous-menu) dans Extensions et Raster
+        # direct entries (no submenu) in the Plugins and Raster menus
         self.iface.pluginMenu().addAction(self.action)
         self.iface.rasterMenu().addAction(self.action)
         # right after an installation or an update, open the panel once (QGIS has just activated the plugin)
@@ -108,6 +108,7 @@ class TopoShapePlugin:
             self.toolbar = None
             if self.dialog is not None:
                 i18n.remove_listener(self.dialog.retranslate)
+                self.dialog.disconnect_project()
                 self.dialog.preview.remove()
             if self.dock is not None:
                 self.iface.removeDockWidget(self.dock)
@@ -125,19 +126,19 @@ class TopoShapePlugin:
         self._clean_temp()
 
     def _retranslate(self):
-        """Changement de langue : infobulle de l'action et titre du panneau."""
+        """Language change: action tooltip and panel title."""
         if self.action is not None:
             self.action.setToolTip(tr("TopoShape - Reveal relief"))
         if self.dock is not None:
             self.dock.setWindowTitle(tr("TopoShape - Reveal relief"))
 
     def _clean_temp(self):
-        """Retire du projet les couches temporaires du plugin puis supprime le dossier temporaire."""
+        """Removes the plugin's temporary layers from the project, then deletes the temporary folder."""
         try:
             tempclean.release_project_layers()
             tempclean.cleanup()
-        except Exception:  # noqa: BLE001  (ne jamais empecher la fermeture de QGIS)
-            pass
+        except Exception as e:  # noqa: BLE001  (a cleanup problem must never prevent QGIS from closing)
+            log.warning("Temporary files cleanup failed: %s" % e)
 
     def _ensure_dock(self):
         if self.dock is None:
@@ -169,6 +170,6 @@ class TopoShapePlugin:
             dock.hide()
 
     def run(self):
-        """Affiche le panneau lateral (utilise aussi par les tests)."""
+        """Shows the side panel (also used by the tests)."""
         self.action.setChecked(True)
         self.toggle(True)

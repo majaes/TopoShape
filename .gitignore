@@ -17,3 +17,6 @@ Thumbs.db
 # Build output
 dist/
 .opened_after_install
+
+# QGIS style databases created by stray runs
+*_styles.db

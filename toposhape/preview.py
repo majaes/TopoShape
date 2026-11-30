@@ -1,25 +1,24 @@
 # -*- coding: utf-8 -*-
 # SPDX-License-Identifier: GPL-3.0-or-later
 # Copyright (C) 2026 ANABA MANGA
-"""Apercu en temps reel : recalcul du relief sur la zone visible a chaque changement de reglage."""
+"""Live preview: the relief is recomputed on the visible map area whenever a setting changes."""
 
 import math
 import os
-import tempfile
 
 from qgis.core import (
-    QgsCoordinateReferenceSystem, QgsCoordinateTransform, QgsMessageLog, QgsProject, QgsRasterLayer, QgsTask,
+    QgsApplication, QgsCoordinateReferenceSystem, QgsCoordinateTransform, QgsProject, QgsRasterLayer, QgsTask,
 )
 from qgis.PyQt.QtCore import QObject, QTimer
 
-from . import core
-from .i18n import tr
+from . import core, log
 from .algorithm import apply_gray_style
+from .i18n import tr
 from .legend import apply_legend
 from .runner import _can_cancel, temp_root
 
 DEBOUNCE_MS = 150
-MAX_PX = 600000  # pixels calcules par apercu (au-dela : sous-echantillonnage)
+MAX_PX = 600000  # pixels computed per preview (larger windows are subsampled)
 
 
 class PreviewTask(QgsTask):
@@ -33,13 +32,10 @@ class PreviewTask(QgsTask):
         try:
             if self.params.mode == "couleur" and not self.params.palette_stops and self.zrange is None and (
                     self.params.zmin is None or self.params.zmax is None):
-                from osgeo import gdal
-                ds = gdal.Open(self.src)
-                b = ds.GetRasterBand(int(self.params.band))
-                self.zrange = core.auto_z_range(b, ds.RasterXSize, ds.RasterYSize, b.GetNoDataValue())
+                self.zrange = core.source_zrange(self.src, self.params.band)
             self.written = core.render_window(self.src, self.dst, self.params, self.win, MAX_PX, self.zrange)
             return True
-        except Exception as e:  # noqa: BLE001
+        except Exception as e:  # noqa: BLE001  (any failure must end the task cleanly; it is reported in the log)
             self.error = str(e)
             return False
 
@@ -59,16 +55,16 @@ class LivePreview(QObject):
         self.counter = 0
         self.files = []
         self.active = False
+        self.name = "relief"
         self.timer = QTimer(self)
         self.timer.setSingleShot(True)
         self.timer.timeout.connect(self._start)
-        folder = os.path.join(temp_root(), "toposhape", "preview_%d" % os.getpid())
-        os.makedirs(folder, exist_ok=True)
-        self.folder = folder
+        self.folder = os.path.join(temp_root(), "toposhape", "preview_%d" % os.getpid())
+        os.makedirs(self.folder, exist_ok=True)
 
-    # ------------------------------------------------------------ cycle de vie
+    # ------------------------------------------------------------ life cycle
     def start(self, src_path, name):
-        """Active l'apercu pour ce MNT (nom = nom de la couche d'apercu)."""
+        """Activates the preview for this DEM (name = name of the preview layer)."""
         if self.src != src_path:
             self.zrange = None
             self.gt, wkt, W, H = core.source_info(src_path)
@@ -90,22 +86,22 @@ class LivePreview(QObject):
                 self.canvas.extentsChanged.disconnect(self.request)
                 QgsProject.instance().layerWillBeRemoved.disconnect(self._layer_removed)
             except (TypeError, RuntimeError):
-                pass
+                pass   # already disconnected (the canvas or the project is being destroyed)
         self.timer.stop()
         self.dirty = False
         self.src = None
         if self.task is not None:
             self.task.cancel()
-        self._set_visible(False)   # la couche d'apercu reste dans le projet, simplement desactivee
+        self._set_visible(False)   # the preview layer stays in the project, simply deactivated
 
     def remove(self):
-        """Arret definitif : retire la couche d'apercu du projet et supprime les fichiers temporaires."""
+        """Final stop: removes the preview layer from the project and deletes the temporary files."""
         self.stop()
         if self.layer is not None:
             try:
                 QgsProject.instance().removeMapLayer(self.layer.id())
             except RuntimeError:
-                pass
+                pass   # the layer object is already gone
             self.layer = None
         self._cleanup(keep=None)
 
@@ -120,19 +116,20 @@ class LivePreview(QObject):
         if self.layer is not None and self.layer.id() == layer_id:
             self.layer = None
 
-    # ---------------------------------------------------------------- calcul
+    # ---------------------------------------------------------------- computation
     def request(self, *_):
         if self.active and self.src:
             self.timer.start(DEBOUNCE_MS)
 
     def _window(self):
-        """Etendue visible du canevas -> fenetre en pixels du MNT (ou None)."""
+        """Visible canvas extent -> window in DEM pixels (or None)."""
         ext = self.canvas.extent()
         dest = self.canvas.mapSettings().destinationCrs()
         if self.srs.isValid() and dest.isValid() and dest != self.srs:
             try:
                 ext = QgsCoordinateTransform(dest, self.srs, QgsProject.instance()).transformBoundingBox(ext)
-            except Exception:  # noqa: BLE001
+            except Exception as e:  # noqa: BLE001  (QgsCsException: no valid transformation)
+                log.warning("Preview: cannot transform the map extent (%s)" % e)
                 return None
         gt = self.gt
         xa, xb = (ext.xMinimum() - gt[0]) / gt[1], (ext.xMaximum() - gt[0]) / gt[1]
@@ -152,18 +149,18 @@ class LivePreview(QObject):
         win = self._window()
         if win is None:
             return
+        os.makedirs(self.folder, exist_ok=True)   # the folder may have been cleaned meanwhile
         self.counter += 1
         dst = os.path.join(self.folder, "preview_%d.tif" % self.counter)
         task = PreviewTask(self.src, dst, self.dialog.build_params(), win, self.zrange)
         task.taskCompleted.connect(lambda t=task: self._done(t))
         task.taskTerminated.connect(lambda t=task: self._failed(t))
         self.task = task
-        from qgis.core import QgsApplication
         QgsApplication.taskManager().addTask(task)
 
     def _failed(self, task):
         if task.error:
-            QgsMessageLog.logMessage("Preview: %s" % task.error, "TopoShape")
+            log.warning("Preview: %s" % task.error)
         self.task = None
         if self.dirty and self.active:
             self.dirty = False
@@ -173,6 +170,8 @@ class LivePreview(QObject):
         self.task = None
         if not self.active:
             return
+        if task.error:   # run() reports a handled failure as a completed task: show it in the log
+            log.warning("Preview: %s" % task.error)
         self.zrange = task.zrange or self.zrange
         if task.written:
             self._show(task.dst, task.params)
@@ -180,13 +179,14 @@ class LivePreview(QObject):
             self.dirty = False
             self.request()
 
-    # --------------------------------------------------------------- affichage
+    # --------------------------------------------------------------- display
     def _show(self, path, params=None):
         name = "%s %s" % (self.name, tr("(preview)"))
         self.files.append(path)
         if self.layer is None:
             layer = QgsRasterLayer(path, name)
             if not layer.isValid():
+                log.warning("Preview: the computed image cannot be read (%s)" % path)
                 return
             self.layer = layer
             project = QgsProject.instance()
@@ -206,5 +206,5 @@ class LivePreview(QObject):
                 try:
                     os.remove(f)
                     self.files.remove(f)
-                except OSError:
-                    pass  # fichier encore verrouille par QGIS : sera retente
+                except OSError as e:
+                    log.info("Preview file kept for now (locked by QGIS): %s (%s)" % (f, e))

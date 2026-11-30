@@ -1,10 +1,10 @@
 # -*- coding: utf-8 -*-
 # SPDX-License-Identifier: GPL-3.0-or-later
 # Copyright (C) 2026 ANABA MANGA
-"""Legende d'altitude (barre de couleurs continue) pour les couches couleur produites par TopoShape.
+"""Elevation legend (continuous color bar) for the color layers produced by TopoShape.
 
-La legende est attachee a la couche : elle apparait dans le panneau Couches et dans l'objet
-« Legende » d'une mise en page. Elle n'est pas enregistree dans le projet QGIS."""
+The legend is attached to the layer: it shows in the Layers panel and in a layout's “Legend” item.
+It is not saved in the QGIS project."""
 
 from qgis.core import (
     QgsColorRampLegendNode, QgsColorRampLegendNodeSettings, QgsGradientColorRamp, QgsGradientStop,
@@ -15,7 +15,7 @@ from qgis.PyQt.QtGui import QColor
 
 
 def _legend_color(rgb, hypso):
-    """Meme attenuation que le rendu (0 = neutre, 1 = palette pleine)."""
+    """Same attenuation as the rendering (0 = neutral, 1 = full palette)."""
     return QColor.fromRgbF(*[min(1.0, max(0.0, 0.78 + hypso * (c - 0.78))) for c in rgb])
 
 
@@ -34,16 +34,16 @@ class _AltitudeLegend(QgsMapLayerLegend):
         settings = QgsColorRampLegendNodeSettings()
         settings.setUseContinuousLegend(True)
         settings.setSuffix(" m")
-        try:   # QGIS >= 3.18 recent : (couche, rampe, reglages, min, max)
+        try:   # recent QGIS: (layer, ramp, settings, min, max)
             node = QgsColorRampLegendNode(nodeLayer, ramp, settings, vmin, vmax)
         except TypeError:
             node = QgsColorRampLegendNode(nodeLayer, ramp, "%d m" % round(vmin), "%d m" % round(vmax))
-        sip.transferto(node, None)   # la propriete passe a QGIS (sinon Python liberait le noeud : plantage)
+        sip.transferto(node, None)   # ownership passes to QGIS (otherwise Python frees the node: crash)
         return [node]
 
 
 def apply_legend(layer, params):
-    """Legende d'altitude pour une couche couleur ; legende par defaut sinon."""
+    """Elevation legend for a color layer; default legend otherwise."""
     if layer is None or not layer.isValid():
         return
     if params.mode == "couleur" and params.palette_stops and len(params.palette_stops) >= 2:
@@ -54,8 +54,8 @@ def apply_legend(layer, params):
 
 
 def render_legend_image(stops, hypso, title="Elevation (m)", width=380, height=720):
-    """Barre de couleurs verticale avec graduation (altitudes des paliers) -> QImage (fond blanc)."""
-    from qgis.PyQt.QtCore import QPointF, QRectF, Qt
+    """Vertical color bar with graduation (palette step elevations) -> QImage (white background)."""
+    from qgis.PyQt.QtCore import QPointF, QRectF
     from qgis.PyQt.QtGui import QFont, QImage, QLinearGradient, QPainter, QPen
 
     pts = sorted(stops, key=lambda s: s[0])
@@ -73,7 +73,7 @@ def render_legend_image(stops, hypso, title="Elevation (m)", width=380, height=7
     p.drawText(QPointF(24, 40), title)
 
     top, bottom, x0, bw = 70, height - 40, 24, 64
-    grad = QLinearGradient(0, top, 0, bottom)          # haut = altitude maximale
+    grad = QLinearGradient(0, top, 0, bottom)          # top = maximum elevation
     for v, c in pts:
         grad.setColorAt(1.0 - (v - vmin) / span, _legend_color(c, hypso))
     p.fillRect(QRectF(x0, top, bw, bottom - top), grad)
@@ -82,7 +82,7 @@ def render_legend_image(stops, hypso, title="Elevation (m)", width=380, height=7
 
     p.setPen(QColor(20, 20, 20))
     last_y = None
-    for v, _c in sorted(pts, key=lambda s: -s[0]):     # de haut en bas, sans chevauchement des etiquettes
+    for v, _c in sorted(pts, key=lambda s: -s[0]):     # top to bottom, without overlapping labels
         y = bottom - (v - vmin) / span * (bottom - top)
         p.drawLine(QPointF(x0 + bw, y), QPointF(x0 + bw + 10, y))
         if last_y is None or abs(y - last_y) >= 26:

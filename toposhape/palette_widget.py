@@ -1,7 +1,7 @@
 # -*- coding: utf-8 -*-
 # SPDX-License-Identifier: GPL-3.0-or-later
 # Copyright (C) 2026 ANABA MANGA
-"""Configuration de la palette d'altitude : rampe de couleurs + table Valeur / Couleur / Etiquette."""
+"""Elevation palette configuration: color ramp + Value / Color table."""
 
 from qgis.core import QgsApplication, QgsGradientColorRamp, QgsGradientStop
 from qgis.gui import QgsColorButton, QgsColorRampButton, QgsDoubleSpinBox
@@ -49,8 +49,8 @@ def default_ramp():
 
 
 class PaletteEditor(QWidget):
-    """Choix d'une rampe de couleurs (bouton degrade) + table des paliers editable.
-    Les altitudes de la table (en metres) sont celles utilisees pour le rendu."""
+    """Color ramp choice (gradient button) + editable table of steps.
+    The table elevations (in meters) are the ones used for the rendering."""
 
     changed = pyqtSignal()
 
@@ -64,7 +64,7 @@ class PaletteEditor(QWidget):
         self.ramp_btn = QgsColorRampButton()
         self.ramp_btn.setSizePolicy(QSizePolicy.Policy.Expanding, QSizePolicy.Policy.Fixed)
         self.ramp_btn.setMinimumHeight(28)
-        lay.addWidget(self.ramp_btn)   # occupe toute la largeur (colonnes Valeur + Couleur)
+        lay.addWidget(self.ramp_btn)   # spans the full width (Value + Color columns)
 
         self.table = QTableWidget(0, 2)
         self.table.setHorizontalHeaderLabels([tr("Value"), tr("Color")])
@@ -103,7 +103,7 @@ class PaletteEditor(QWidget):
                         (self.btn_save, "Save the palette (.txt)")):
             b.setToolTip(tr(text))
 
-    # --------------------------------------------------------------- donnees
+    # --------------------------------------------------------------- data
     def stops(self):
         """[(altitude_m, (r, v, b) 0-1), ...] tries par altitude."""
         out = []
@@ -112,7 +112,7 @@ class PaletteEditor(QWidget):
         return sorted(out, key=lambda s: s[0])
 
     def set_range(self, zmin, zmax):
-        """Nouvelle plage d'altitudes (nouveau MNT) : la rampe est reetalee dessus."""
+        """New elevation range (new DEM): the ramp is stretched over it."""
         if zmax - zmin < 1:
             zmax = zmin + 1
         self._range = (float(zmin), float(zmax))
@@ -122,14 +122,14 @@ class PaletteEditor(QWidget):
         self._set_ramp(default_ramp())
         self._ramp_to_rows()
 
-    # --------------------------------------------------- rampe <-> table
+    # --------------------------------------------------- ramp <-> table
     def _set_ramp(self, ramp):
         self.ramp_btn.blockSignals(True)
         self.ramp_btn.setColorRamp(ramp)
         self.ramp_btn.blockSignals(False)
 
     def _ramp_points(self):
-        """[(position 0-1, QColor)] de la rampe actuelle."""
+        """[(position 0-1, QColor)] of the current ramp."""
         ramp = self.ramp_btn.colorRamp()
         if isinstance(ramp, QgsGradientColorRamp):
             pts = [(0.0, ramp.color1())] + [(s.offset, s.color) for s in ramp.stops()] + [(1.0, ramp.color2())]
@@ -150,7 +150,7 @@ class PaletteEditor(QWidget):
         self._set_ramp(QgsGradientColorRamp(_rgb_to_color(pts[0][1]), _rgb_to_color(pts[-1][1]), False, mid))
 
     def _fill(self, items):
-        """items : [(valeur, QColor[, etiquette ignoree])] -> reconstruit la table."""
+        """items: [(value, QColor[, ignored label])] -> rebuilds the table."""
         self._busy = True
         self.table.setRowCount(0)
         for it in items:
@@ -189,9 +189,8 @@ class PaletteEditor(QWidget):
             return
         self._stops_edited()
 
-    # --------------------------------------------------------------- boutons
+    # --------------------------------------------------------------- buttons
     def add_stop(self):
-        pts = self.stops()
         r = self.table.currentRow()
         if r < 0:
             r = self.table.rowCount() - 1
@@ -221,16 +220,16 @@ class PaletteEditor(QWidget):
         self._busy = False
         self._stops_edited()
 
-    # ---------------------------------------------- fichiers texte (format QGIS)
+    # ---------------------------------------------- text files (QGIS format)
     def _rows(self):
-        """[(valeur, QColor, etiquette)] trie par valeur."""
+        """[(value, QColor, label)] sorted by value."""
         rows = []
         for r in range(self.table.rowCount()):
             rows.append((float(self.table.cellWidget(r, 0).value()), self.table.cellWidget(r, 1).color(), ""))
         return sorted(rows, key=lambda x: x[0])
 
     def save_file(self, path):
-        """Ecrit la palette au format texte d'export de palette QGIS (valeur,R,V,B,alpha,etiquette)."""
+        """Writes the palette in the QGIS palette export text format (value,R,G,B,alpha,label)."""
         lines = [HEADER, "INTERPOLATION:INTERPOLATED"]
         for v, c, label in self._rows():
             lines.append("%s,%d,%d,%d,255,%s" % (("%g" % v), c.red(), c.green(), c.blue(), label or ("%g" % v)))
@@ -238,7 +237,7 @@ class PaletteEditor(QWidget):
             f.write("\n".join(lines) + "\n")
 
     def load_file(self, path):
-        """Lit un fichier de palette texte QGIS. Leve ValueError si invalide."""
+        """Reads a QGIS palette text file. Raises ValueError when invalid."""
         items = []
         with open(path, encoding="utf-8-sig") as f:
             for line in f:

@@ -1,12 +1,14 @@
 # -*- coding: utf-8 -*-
 # SPDX-License-Identifier: GPL-3.0-or-later
 # Copyright (C) 2026 ANABA MANGA
-"""Internationalisation : anglais (langue par défaut) et français, avec bascule à chaud.
+"""Internationalization: English (default language) and French, with live switching.
 
-Les textes du code sont écrits en anglais ; `tr()` renvoie la traduction française quand la langue
-active est « fr ». La langue choisie est mémorisée dans les réglages QGIS (TopoShape/language)."""
+UI texts in the code are written in English; `tr()` returns the French translation when the active
+language is "fr". The chosen language is remembered in the QGIS settings (TopoShape/language)."""
 
 from qgis.core import QgsSettings
+
+from . import log
 
 SETTINGS_KEY = "TopoShape/language"
 LANGUAGES = ("en", "fr")
@@ -25,7 +27,7 @@ def language():
 
 
 def set_language(code):
-    """Change la langue (mémorisée) et prévient les fenêtres abonnées."""
+    """Changes the language (remembered) and notifies the subscribed windows."""
     global _lang
     if code not in LANGUAGES or code == _lang:
         return
@@ -34,8 +36,10 @@ def set_language(code):
     for fn in list(_listeners):
         try:
             fn()
-        except Exception:  # noqa: BLE001  (une fenêtre fermée ne doit pas bloquer les autres)
-            pass
+        except RuntimeError:
+            _listeners.remove(fn)   # the widget behind the listener was deleted
+        except Exception as e:  # noqa: BLE001  (one failing window must not block the others)
+            log.warning("Language change listener failed: %s" % e)
 
 
 def add_listener(fn):
@@ -49,7 +53,7 @@ def remove_listener(fn):
 
 
 def tr(text):
-    """Traduit un texte source anglais vers la langue active (le texte lui-même si pas de traduction)."""
+    """Translates an English source text into the active language (the text itself when untranslated)."""
     if language() == "fr":
         return FR.get(text, text)
     return text
@@ -76,7 +80,8 @@ FR = {
         "Rasters (*.tif *.tiff *.hgt *.img *.vrt *.asc);;Tous les fichiers (*)",
     "(disk)": "(disque)",
     "No SRTM raster loaded in QGIS: load one or use “…” to pick one from disk.":
-        "Aucun raster SRTM chargé dans QGIS : chargez-en un ou utilisez « … » pour en sélectionner un sur le disque.",
+        "Aucun raster SRTM chargé dans QGIS : chargez-en un ou utilisez « … » pour en sélectionner un "
+        "sur le disque.",
     "⚠ “%s” is not recognized as an SRTM DEM: %s.": "⚠ « %s » n'est pas reconnu comme un MNT SRTM : %s.",
     # --- raisons de refus (detect.py)
     "file not found": "fichier introuvable",
@@ -148,6 +153,8 @@ FR = {
     "Legend exported: %s": "Légende exportée : %s",
     "Legend export failed.": "Échec de l'export de la légende.",
     "Elevation (m)": "Altitude (m)",
+    "The file “%s” already exists. Overwrite it?": "Le fichier « %s » existe déjà. Le remplacer ?",
+    "rotated raster (not supported)": "raster pivoté (non pris en charge)",
     # --- messages (barre de messages QGIS)
     "Done: %s": "Terminé : %s",
     "Layer “%s” added%s.": "Couche « %s » ajoutée%s.",
@@ -165,7 +172,8 @@ FR = {
     "Adds the anbmng.com plugin repository to QGIS (Plugins > Manage and Install Plugins > Settings): "
     "QGIS then tells you when a new version is available. TopoShape sends nothing itself. "
     "Unticking removes the repository.":
-        "Ajoute le dépôt de plugins anbmng.com à QGIS (Extensions > Installer/Gérer les extensions > Paramètres) : "
+        "Ajoute le dépôt de plugins anbmng.com à QGIS (Extensions > Installer/Gérer les extensions > "
+        "Paramètres) : "
         "QGIS vous signale alors toute nouvelle version. TopoShape n'envoie rien lui-même. "
         "Décocher retire le dépôt.",
     "The anbmng.com repository was added: QGIS will report new versions (reopen the plugin manager to see it)":

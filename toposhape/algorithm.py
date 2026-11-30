@@ -1,7 +1,7 @@
 # -*- coding: utf-8 -*-
 # SPDX-License-Identifier: GPL-3.0-or-later
 # Copyright (C) 2026 ANABA MANGA
-"""Algorithme Traitement : revelation du relief SRTM (compatible QGIS 3.x / 4.x)."""
+"""Processing algorithm: SRTM relief reveal (compatible with QGIS 3.x / 4.x)."""
 
 from qgis.core import (
     Qgis,
@@ -52,7 +52,7 @@ def _stretch_algo():
 
 
 def _parse_stops(text):
-    """JSON [[altitude, [r, v, b]], ...] -> liste de stops, ou None si vide/invalide."""
+    """JSON [[elevation, [r, g, b]], ...] -> list of stops, or None when empty/invalid."""
     if not text or not text.strip():
         return None
     try:
@@ -63,7 +63,7 @@ def _parse_stops(text):
 
 
 def apply_gray_style(layer):
-    """Rendu gris fixe 1-255 (0 = pas de donnee)."""
+    """Fixed gray rendering 1-255 (0 = no data)."""
     if not isinstance(layer, QgsRasterLayer) or not layer.isValid():
         return
     if layer.bandCount() >= 3:  # sortie couleur RGBA : rendu RVB + bande alpha
@@ -88,7 +88,7 @@ class _GrayStyler(QgsProcessingLayerPostProcessorInterface):
         apply_gray_style(layer)
 
 
-_styler_keepalive = None  # le post-processeur doit survivre a processAlgorithm
+_styler_keepalive = None  # the post-processor must outlive processAlgorithm
 
 
 class ReliefRevealAlgorithm(QgsProcessingAlgorithm):
@@ -129,7 +129,7 @@ class ReliefRevealAlgorithm(QgsProcessingAlgorithm):
         return QIcon(os.path.join(os.path.dirname(__file__), "icon.svg"))
 
     def flags(self):
-        # Reste utilisable (processing.run, scripts) mais masqué dans la boîte à outils.
+        # Stays usable (processing.run, scripts) but hidden from the toolbox.
         try:
             hide = Qgis.ProcessingAlgorithmFlag.HideFromToolbox
         except AttributeError:
@@ -232,7 +232,7 @@ class ReliefRevealAlgorithm(QgsProcessingAlgorithm):
         feedback.pushInfo("Source: %s" % src)
         try:
             ok = core.run(src, out, p, feedback)
-        except Exception as e:  # erreur GDAL / memoire
+        except Exception as e:  # GDAL / memory error
             raise QgsProcessingException("Relief computation failed: %s" % e)
         if not ok:
             return {}

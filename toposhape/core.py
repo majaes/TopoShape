@@ -2,65 +2,110 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
 # Copyright (C) 2026 ANABA MANGA
 """
-TopoShape - moteur de calcul (numpy + GDAL uniquement).
+TopoShape computation engine (NumPy + GDAL only).
 
-Aucune dependance a QGIS, a Qt ni a scipy : le module fonctionne a l'identique
-dans QGIS 3.x (Qt5) et QGIS 4.x (Qt6) et peut etre teste en ligne de commande.
+No dependency on QGIS, Qt or SciPy: the module behaves identically in QGIS 3.x (Qt5) and QGIS 4.x (Qt6) and can be
+tested from the command line.
 
-Principe : on fabrique un "relief revele" en combinant
-  1. un ombrage multidirectionnel (eclairage principal + dispersion angulaire),
-  2. un relief local (MNT - MNT lisse) normalise par le contraste local, ce qui
-     fait ressortir les micro-formes (talwegs, meandres, rebords) meme dans les
-     zones plates ou le signal SRTM est faible,
-et on traite le raster par tuiles avec recouvrement pour supporter de tres
-grandes images (ex. 9658 x 13857 pixels) sans saturer la memoire.
+Principle: a "revealed relief" is built by combining
+  1. a multidirectional hillshade (main light + angular spread),
+  2. a local relief (DEM - smoothed DEM) normalized by the local contrast, which brings out micro-forms (valleys,
+     meanders, escarpments) even on flat terrain where the SRTM signal is weak,
+and the raster is processed in overlapping tiles so that very large images (e.g. 9658 x 13857 pixels) fit in memory.
+
+GDAL exception mode is deliberately left untouched (it is process-wide state shared with every other plugin):
+GDAL return values are checked explicitly and reported as RasterError.
 """
 
+import contextlib
 import dataclasses
+import gc
+import logging
 import math
+import os
 from dataclasses import dataclass
 
 import numpy as np
 from osgeo import gdal, osr
 
-gdal.UseExceptions()
+from .detect import is_rotated
 
-DEG_M_LAT = 110574.0   # metres par degre de latitude (approx. WGS84)
-DEG_M_LON = 111320.0   # metres par degre de longitude a l'equateur
+LOG = logging.getLogger("toposhape")
+
+
+class RasterError(RuntimeError):
+    """A GDAL operation (open, read, create) failed."""
+
+
+def _gdal_error(what):
+    return RasterError("%s (%s)" % (what, (gdal.GetLastErrorMsg() or "unknown GDAL error").strip()))
+
+
+def _open(path):
+    ds = gdal.Open(path)
+    if ds is None:
+        raise _gdal_error("Cannot open raster %s" % path)
+    return ds
+
+
+def _read(band, *args, **kwargs):
+    arr = band.ReadAsArray(*args, **kwargs)
+    if arr is None:
+        raise _gdal_error("Cannot read raster data")
+    return arr
+
+
+def _create(driver, path, width, height, bands, options):
+    ds = driver.Create(path, width, height, bands, gdal.GDT_Byte, options=options)
+    if ds is None:
+        raise _gdal_error("Cannot create output raster %s" % path)
+    return ds
+
+
+def _remove_partial(path):
+    """Deletes an unfinished output file (and its sidecar), ignoring failures."""
+    gc.collect()   # makes sure the GDAL dataset handle is closed before deleting on Windows
+    for f in (path, path + ".aux.xml"):
+        with contextlib.suppress(OSError):
+            os.remove(f)
+
+
+DEG_M_LAT = 110574.0   # meters per degree of latitude (approx. WGS84)
+DEG_M_LON = 111320.0   # meters per degree of longitude at the equator
 
 
 @dataclass
 class ReliefParams:
     band: int = 1
-    azimuth: float = 315.0       # direction du soleil, degres horaires depuis le nord
-    altitude: float = 40.0       # hauteur du soleil au-dessus de l'horizon, degres
-    spread: float = 90.0         # demi-ouverture des directions d'eclairage (0 = ombrage classique)
-    n_dirs: int = 7              # nombre de directions d'eclairage
-    z_factor: float = 1.0        # exageration verticale
-    smooth: float = 0.0          # lissage preliminaire (rayon px) pour atténuer le bruit SRTM
-    detail_radius: float = 6.0   # rayon (px) separant le relief "local" du relief regional
-    local_mix: float = 0.45      # 0 = ombrage seul ... 1 = relief local seul
-    contrast: float = 1.15       # gain final
+    azimuth: float = 315.0       # sun direction, degrees clockwise from north
+    altitude: float = 40.0       # sun height above the horizon, degrees
+    spread: float = 90.0         # half-opening of the lighting directions (0 = classic hillshade)
+    n_dirs: int = 7              # number of lighting directions
+    z_factor: float = 1.0        # vertical exaggeration
+    smooth: float = 0.0          # pre-smoothing (radius in px) to attenuate SRTM noise
+    detail_radius: float = 6.0   # radius (px) separating the "local" relief from the regional relief
+    local_mix: float = 0.45      # 0 = hillshade only ... 1 = local relief only
+    contrast: float = 1.15       # final gain
     tile_size: int = 1536
-    # --- mode couleur
-    mode: str = "gris"           # "gris" (8 bits) ou "couleur" (RGBA)
-    palette: str = "imhof"       # cle de PALETTES
-    color_mix: float = 1.0       # 0 = relief gris ... 1 = couleur pleine (mode couleur)
-    relief_gain: float = 0.8   # intensite du relief dans l'image couleur
-    tint: float = 0.6            # teinte chaude (eclaire) / froide (ombre)
-    hypso: float = 0.85          # intensite de la couleur d'altitude
-    zmin: float = None           # altitudes de la palette (None = automatique, percentiles 1-99)
+    # --- color mode
+    mode: str = "gris"           # "gris" (8-bit gray) or "couleur" (RGBA)
+    palette: str = "imhof"       # key of PALETTES
+    color_mix: float = 1.0       # 0 = gray relief ... 1 = full color (color mode)
+    relief_gain: float = 0.8   # relief intensity in the color image
+    tint: float = 0.6            # warm (lit) / cool (shaded) tint
+    hypso: float = 0.85          # intensity of the elevation color
+    zmin: float = None           # palette elevations (None = automatic, percentiles 1-99)
     zmax: float = None
-    # --- reglages d'image (appliques apres le calcul, en gris comme en couleur)
+    # --- image adjustments (applied after the computation, in gray and in color)
     brightness: float = 0.0      # -100..100
     img_contrast: float = 0.0    # -100..100
     saturation: float = 0.0      # -100..100
     gamma: float = 1.0           # 0.1..10
     invert: bool = False
-    palette_stops: list = None  # [(altitude_m, (r, v, b) 0-1), ...] ; prioritaire sur `palette`
+    palette_stops: list = None  # [(elevation_m, (r, g, b) 0-1), ...]; takes precedence over `palette`
 
 
-# Palettes hypsometriques : (fraction de l'intervalle d'altitudes, (R, V, B) 0-1)
+# Hypsometric palettes: (fraction of the elevation range, (R, G, B) 0-1)
 PALETTES = {
     "imhof": ("Alpine (Imhof)", [
         (0.00, (0.52, 0.62, 0.44)), (0.25, (0.70, 0.72, 0.48)), (0.50, (0.80, 0.68, 0.46)),
@@ -81,33 +126,33 @@ COOL = np.array([0.62, 0.72, 0.92], np.float32)
 
 
 def colorize(g, z, p, zmin, zmax):
-    """g : relief gris [0,1] ; z : altitudes ; retourne RGB float32 (h, w, 3) dans [0,1]."""
-    if p.palette_stops:     # palette configuree : altitudes absolues (m) -> couleur
+    """g: gray relief [0,1]; z: elevations; returns float32 RGB (h, w, 3) in [0,1]."""
+    if p.palette_stops:     # configured palette: absolute elevations (m) -> color
         pts = sorted(p.palette_stops, key=lambda s: s[0])
         xs = [float(s[0]) for s in pts]
         base = np.stack([np.interp(z, xs, [float(s[1][c]) for s in pts]) for c in range(3)],
                         axis=-1).astype(np.float32)
-    else:                   # palette predefinie : fractions de l'intervalle [zmin, zmax]
+    else:                   # preset palette: fractions of the [zmin, zmax] range
         t = np.clip((z - zmin) / max(zmax - zmin, 1e-3), 0.0, 1.0)
         stops = PALETTES[p.palette][1]
         xs = [s[0] for s in stops]
         base = np.stack([np.interp(t, xs, [s[1][c] for s in stops]) for c in range(3)],
                         axis=-1).astype(np.float32)
-    base = 0.78 + float(p.hypso) * (base - 0.78)           # 0 = neutre, 1 = palette pleine
-    s = (g - 0.5) * 2.0                                      # -1 (ombre) .. +1 (eclaire)
+    base = 0.78 + float(p.hypso) * (base - 0.78)           # 0 = neutral, 1 = full palette
+    s = (g - 0.5) * 2.0                                      # -1 (shade) .. +1 (lit)
     f = 1.0 + 0.9 * float(p.relief_gain) * s * np.where(s > 0, 0.45, 0.9)
     sp = np.clip(s, 0, 1)[..., None]
     sn = np.clip(-s, 0, 1)[..., None]
     tint = 1.0 + float(p.tint) * (sp * (WARM - 1.0) + sn * (COOL - 1.0))
     rgb = np.clip(base * f[..., None] * tint, 0.0, 1.0)
     mix = min(1.0, max(0.0, float(p.color_mix)))
-    if mix < 1.0:   # fondu progressif entre le relief gris (0) et la couleur (1)
+    if mix < 1.0:   # gradual blend between the gray relief (0) and the color (1)
         rgb = g[..., None] * (1.0 - mix) + rgb * mix
     return rgb.astype(np.float32)
 
 
 def auto_z_range(band, W, H, nodata):
-    a = band.ReadAsArray(buf_xsize=min(W, 2000), buf_ysize=min(H, 2000)).astype(np.float32)
+    a = _read(band, buf_xsize=min(W, 2000), buf_ysize=min(H, 2000)).astype(np.float32)
     ok = np.isfinite(a) & (a > -500.0) & (a < 9000.0)
     if nodata is not None:
         ok &= a != np.float32(nodata)
@@ -117,6 +162,13 @@ def auto_z_range(band, W, H, nodata):
     return float(lo), float(max(hi, lo + 1.0))
 
 
+def source_zrange(src_path, band=1):
+    """Elevation range (1st-99th percentiles) of a raster file: the default span of the elevation palette."""
+    ds = _open(src_path)
+    b = ds.GetRasterBand(int(band))
+    return auto_z_range(b, ds.RasterXSize, ds.RasterYSize, b.GetNoDataValue())
+
+
 LEVELS = {
     "faible": dict(detail_radius=12.0, local_mix=0.25, contrast=0.9, smooth=1.5),
     "moyen": dict(detail_radius=6.0, local_mix=0.45, contrast=1.15, smooth=0.0),
@@ -124,23 +176,23 @@ LEVELS = {
 
 
 def params_for_level(level, band=1):
-    """Parametres predefinis : 'faible' (relief doux) ou 'moyen'."""
+    """Preset parameters: 'faible' (soft relief) or 'moyen'."""
     return ReliefParams(band=band, **LEVELS[level])
 
 
 def params_for_detail(t, band=1):
-    """Niveau de detail continu : t=0 -> 'faible', t=1 -> 'moyen' (interpolation lineaire)."""
+    """Continuous detail level: t=0 -> 'faible', t=1 -> 'moyen' (linear interpolation)."""
     t = min(1.0, max(0.0, float(t)))
     a, b = LEVELS["faible"], LEVELS["moyen"]
     return ReliefParams(band=band, **{k: a[k] + (b[k] - a[k]) * t for k in a})
 
 
 # --------------------------------------------------------------------------- #
-#  Filtres
+#  Filters
 # --------------------------------------------------------------------------- #
 
 def _box_axis0(a, r):
-    """Moyenne glissante de demi-largeur r sur l'axe 0 (bords repliques)."""
+    """Moving average of half-width r along axis 0 (replicated edges)."""
     if r < 1:
         return a
     n = a.shape[0]
@@ -152,7 +204,7 @@ def _box_axis0(a, r):
 
 
 def gaussian_blur(a, sigma):
-    """Approximation gaussienne : 3 passes de moyenne glissante (separable, O(N))."""
+    """Gaussian approximation: 3 passes of moving average (separable, O(N))."""
     if sigma <= 0.3:
         return a
     w_ideal = math.sqrt(12.0 * sigma * sigma / 3.0 + 1.0)
@@ -170,11 +222,11 @@ def margin_for(params):
 
 
 # --------------------------------------------------------------------------- #
-#  Calcul sur une tuile
+#  Computation on one tile
 # --------------------------------------------------------------------------- #
 
 def _fill_nodata(z, valid, sigma):
-    """Remplit les trous par convolution normalisee (evite des falaises artificielles)."""
+    """Fills the holes by normalized convolution (avoids artificial cliffs)."""
     if valid.all():
         return z
     m = valid.astype(np.float32)
@@ -188,28 +240,28 @@ def _fill_nodata(z, valid, sigma):
 
 def reveal_tile(z, valid, dx, dy, p):
     """
-    z      : MNT (h, w) float32 en metres
-    valid  : masque booleen des pixels valides
-    dx, dy : taille de pixel en metres. dx peut etre un tableau (h, 1)
-    Retourne un tableau float32 (h, w) dans [0, 1].
+    z      : DEM (h, w) float32 in meters
+    valid  : boolean mask of valid pixels
+    dx, dy : pixel size in meters. dx may be an array (h, 1)
+    Returns a float32 array (h, w) in [0, 1].
     """
     z = z * np.float32(p.z_factor)
     z = _fill_nodata(z, valid, max(8.0, p.detail_radius * 2.0))
     if p.smooth > 0.3:
         z = gaussian_blur(z, p.smooth)
 
-    # --- gradients de Horn (p = dz/dx est, q = dz/dy nord)
+    # --- Horn gradients (p = dz/dx east, q = dz/dy north)
     zp = np.pad(z, 1, mode="edge")
     dzdx = ((zp[:-2, 2:] + 2 * zp[1:-1, 2:] + zp[2:, 2:])
             - (zp[:-2, :-2] + 2 * zp[1:-1, :-2] + zp[2:, :-2])) / (8.0 * dx)
     dzdrow = ((zp[2:, :-2] + 2 * zp[2:, 1:-1] + zp[2:, 2:])
               - (zp[:-2, :-2] + 2 * zp[:-2, 1:-1] + zp[:-2, 2:])) / (8.0 * dy)
     gp = dzdx.astype(np.float32)
-    gq = (-dzdrow).astype(np.float32)           # les lignes croissent vers le sud
+    gq = (-dzdrow).astype(np.float32)           # rows increase towards the south
     del zp, dzdx, dzdrow
     inv_norm = 1.0 / np.sqrt(1.0 + gp * gp + gq * gq)
 
-    # --- ombrage multidirectionnel
+    # --- multidirectional hillshade
     zen = math.radians(90.0 - p.altitude)
     sz, cz = math.sin(zen), math.cos(zen)
     n = max(1, int(p.n_dirs))
@@ -228,10 +280,10 @@ def reveal_tile(z, valid, dx, dy, p):
         s = (cz - gp * lx - gq * ly) * inv_norm
         np.maximum(s, 0.0, out=s)
         hs += np.float32(wt / wsum) * s
-    hs -= np.float32(cz)                         # centre sur 0 pour un terrain plat
+    hs -= np.float32(cz)                         # centered on 0 for flat terrain
     del gp, gq, inv_norm
 
-    # --- relief local normalise par le contraste local
+    # --- local relief normalized by the local contrast
     r = max(1.0, p.detail_radius)
     lrm = z - gaussian_blur(z, r)
     scale = np.sqrt(gaussian_blur(lrm * lrm, r * 4.0))
@@ -245,11 +297,13 @@ def reveal_tile(z, valid, dx, dy, p):
 
 
 # --------------------------------------------------------------------------- #
-#  Traitement par tuiles
+#  Tile processing
 # --------------------------------------------------------------------------- #
 
 def _pixel_sizes(ds):
     gt = ds.GetGeoTransform()
+    if is_rotated(gt):
+        raise RasterError("Rotated rasters are not supported")
     srs = osr.SpatialReference(wkt=ds.GetProjection()) if ds.GetProjection() else None
     rx, ry = abs(gt[1]), abs(gt[5])
     geographic = bool(srs is not None and srs.IsGeographic())
@@ -265,8 +319,8 @@ def _pixel_sizes(ds):
 
 
 def _spacing(geographic, gt, rx_m, ry_m, first_row, h, scale=1.0):
-    """Taille de pixel (dx, dy) en metres ; dx est un tableau (h, 1) en coordonnees geographiques.
-    first_row : indice (fractionnaire possible) de la premiere ligne du tableau dans le raster."""
+    """Pixel size (dx, dy) in meters; dx is an (h, 1) array for geographic coordinates.
+    first_row: index (may be fractional) of the first row of the array in the raster."""
     if geographic:
         rows = first_row + np.arange(h) * scale
         lat = gt[3] + (rows + 0.5) * gt[5]
@@ -277,8 +331,8 @@ def _spacing(geographic, gt, rx_m, ry_m, first_row, h, scale=1.0):
 
 
 def adjust_image(a, p):
-    """Luminosite / contraste / saturation / gamma / inversion appliques a l'image finale.
-    a : tableau float32 dans [0, 1], gris (h, w) ou RVB (h, w, 3)."""
+    """Brightness / contrast / saturation / gamma / inversion applied to the final image.
+    a: float32 array in [0, 1], gray (h, w) or RGB (h, w, 3)."""
     if not (p.gamma != 1.0 or p.brightness or p.img_contrast or p.saturation or p.invert):
         return a
     a = np.clip(a, 0.0, 1.0)
@@ -300,7 +354,7 @@ def adjust_image(a, p):
 
 
 def _bands(res, arr, valid, m, rows, cols, p, zmin, zmax):
-    """Convertit le resultat d'une tuile en bandes uint8 (1 en gris, 4 RGBA en couleur)."""
+    """Converts a tile result to uint8 bands (1 in gray, 4 RGBA in color)."""
     core_g = res[m:m + rows, m:m + cols]
     cv = valid[m:m + rows, m:m + cols]
     if p.mode == "couleur":
@@ -322,13 +376,15 @@ def _valid_mask(arr, nodata):
     valid = np.isfinite(arr)
     if nodata is not None:
         valid &= arr != np.float32(nodata)
-    # Les extrema aberrants SRTM (voids non declares) sont consideres invalides.
+    # Out-of-range SRTM values (undeclared voids) are treated as invalid.
     return valid & (arr > -500.0) & (arr < 9000.0)
 
 
 def run(src_path, dst_path, params=None, feedback=None):
+    """Computes the full relief image. Returns True when finished, False when cancelled. An unfinished output file
+    (cancellation or error) is deleted. Raises RasterError when GDAL cannot open, read or create a file."""
     p = params or ReliefParams()
-    src = gdal.Open(src_path)
+    src = _open(src_path)
     band = src.GetRasterBand(int(p.band))
     nodata = band.GetNoDataValue()
     W, H = src.RasterXSize, src.RasterYSize
@@ -341,69 +397,73 @@ def run(src_path, dst_path, params=None, feedback=None):
         if zmin is None or zmax is None:
             zmin, zmax = auto_z_range(band, W, H, nodata)
 
-    drv = gdal.GetDriverByName("GTiff")
     opts = ["COMPRESS=LZW", "TILED=YES", "BLOCKXSIZE=256", "BLOCKYSIZE=256", "BIGTIFF=IF_SAFER"]
     if color:
         opts += ["PHOTOMETRIC=RGB", "ALPHA=YES"]
-    dst = drv.Create(dst_path, W, H, 4 if color else 1, gdal.GDT_Byte, options=opts)
-    dst.SetGeoTransform(gt)
-    dst.SetProjection(src.GetProjection())
-    if not color:
-        dst.GetRasterBand(1).SetNoDataValue(0)
+    dst = _create(gdal.GetDriverByName("GTiff"), dst_path, W, H, 4 if color else 1, opts)
+    finished = False
+    try:
+        dst.SetGeoTransform(gt)
+        dst.SetProjection(src.GetProjection())
+        if not color:
+            dst.GetRasterBand(1).SetNoDataValue(0)
 
-    m = margin_for(p)
-    ts = max(256, int(p.tile_size))
-    ntx, nty = math.ceil(W / ts), math.ceil(H / ts)
-    total = ntx * nty
-    done = 0
+        m = margin_for(p)
+        ts = max(256, int(p.tile_size))
+        ntx, nty = math.ceil(W / ts), math.ceil(H / ts)
+        total = ntx * nty
+        done = 0
 
-    for ty in range(nty):
-        for tx in range(ntx):
-            if feedback is not None and feedback.isCanceled():
-                dst = None
-                return False
-            x0, y0 = tx * ts, ty * ts
-            x1, y1 = min(W, x0 + ts), min(H, y0 + ts)
-            rx0, ry0 = max(0, x0 - m), max(0, y0 - m)
-            rx1, ry1 = min(W, x1 + m), min(H, y1 + m)
-            arr = band.ReadAsArray(rx0, ry0, rx1 - rx0, ry1 - ry0).astype(np.float32)
-            valid = _valid_mask(arr, nodata)
+        for ty in range(nty):
+            for tx in range(ntx):
+                if feedback is not None and feedback.isCanceled():
+                    return False
+                x0, y0 = tx * ts, ty * ts
+                x1, y1 = min(W, x0 + ts), min(H, y0 + ts)
+                rx0, ry0 = max(0, x0 - m), max(0, y0 - m)
+                rx1, ry1 = min(W, x1 + m), min(H, y1 + m)
+                arr = _read(band, rx0, ry0, rx1 - rx0, ry1 - ry0).astype(np.float32)
+                valid = _valid_mask(arr, nodata)
 
-            # recouvrement manquant aux bords du raster : replication
-            pl, pt = m - (x0 - rx0), m - (y0 - ry0)
-            pr, pb = m - (rx1 - x1), m - (ry1 - y1)
-            if pl or pt or pr or pb:
-                arr = np.pad(arr, ((pt, pb), (pl, pr)), mode="edge")
-                valid = np.pad(valid, ((pt, pb), (pl, pr)), mode="edge")
+                # missing overlap at the raster edges: replicate
+                pl, pt = m - (x0 - rx0), m - (y0 - ry0)
+                pr, pb = m - (rx1 - x1), m - (ry1 - y1)
+                if pl or pt or pr or pb:
+                    arr = np.pad(arr, ((pt, pb), (pl, pr)), mode="edge")
+                    valid = np.pad(valid, ((pt, pb), (pl, pr)), mode="edge")
 
-            rows, cols = y1 - y0, x1 - x0
-            if not valid[m:m + rows, m:m + cols].any():
-                for b in range(1, dst.RasterCount + 1):
-                    dst.GetRasterBand(b).WriteArray(np.zeros((rows, cols), np.uint8), x0, y0)
-            else:
-                dx, dy = _spacing(geographic, gt, rx_m, ry_m, ry0 - pt, arr.shape[0])
-                res = reveal_tile(arr, valid, dx, dy, p)
-                for i, ch in enumerate(_bands(res, arr, valid, m, rows, cols, p, zmin, zmax)):
-                    dst.GetRasterBand(i + 1).WriteArray(ch, x0, y0)
+                rows, cols = y1 - y0, x1 - x0
+                if not valid[m:m + rows, m:m + cols].any():
+                    for b in range(1, dst.RasterCount + 1):
+                        dst.GetRasterBand(b).WriteArray(np.zeros((rows, cols), np.uint8), x0, y0)
+                else:
+                    dx, dy = _spacing(geographic, gt, rx_m, ry_m, ry0 - pt, arr.shape[0])
+                    res = reveal_tile(arr, valid, dx, dy, p)
+                    for i, ch in enumerate(_bands(res, arr, valid, m, rows, cols, p, zmin, zmax)):
+                        dst.GetRasterBand(i + 1).WriteArray(ch, x0, y0)
 
-            done += 1
-            if feedback is not None:
-                feedback.setProgress(100.0 * done / total)
+                done += 1
+                if feedback is not None:
+                    feedback.setProgress(100.0 * done / total)
 
-    dst.FlushCache()
-    dst = None
-    return True
+        dst.FlushCache()
+        finished = True
+        return True
+    finally:
+        dst = None
+        if not finished:
+            _remove_partial(dst_path)
 
 
 def source_info(src_path):
-    """(geotransform, WKT, largeur, hauteur) d'un raster."""
-    ds = gdal.Open(src_path)
+    """(geotransform, WKT, width, height) of a raster."""
+    ds = _open(src_path)
     return ds.GetGeoTransform(), ds.GetProjection(), ds.RasterXSize, ds.RasterYSize
 
 
 def _frame(arr, valid, cx0, cy0, cw, ch, m):
-    """Recadre/complete (replication) pour que le coeur (cx0, cy0, cw, ch) commence en (m, m)
-    avec une marge m de chaque cote."""
+    """Crops/pads (replication) so that the core (cx0, cy0, cw, ch) starts at (m, m)
+    with a margin m on every side."""
     if cx0 > m:
         arr, valid, cx0 = arr[:, cx0 - m:], valid[:, cx0 - m:], m
     if cy0 > m:
@@ -418,10 +478,10 @@ def _frame(arr, valid, cx0, cy0, cw, ch, m):
 
 
 def render_window(src_path, dst_path, params, win, max_px=600000, zrange=None):
-    """Apercu rapide : calcule le relief pour la fenetre win=(x0, y0, w, h) en pixels source.
-    Si la fenetre depasse max_px pixels, elle est sous-echantillonnee (rayon et lissage adaptes).
-    Retourne True si un fichier a ete ecrit."""
-    src = gdal.Open(src_path)
+    """Quick preview: computes the relief for the window win=(x0, y0, w, h) in source pixels.
+    A window larger than max_px pixels is subsampled (radius and smoothing adapted).
+    Returns True when a file was written."""
+    src = _open(src_path)
     band = src.GetRasterBand(int(params.band))
     nodata = band.GetNoDataValue()
     W, H = src.RasterXSize, src.RasterYSize
@@ -453,12 +513,11 @@ def render_window(src_path, dst_path, params, win, max_px=600000, zrange=None):
     if f > 1.0:
         bw, bh = max(2, int(round(ew / f))), max(2, int(round(eh / f)))
         try:
-            arr = band.ReadAsArray(ex0, ey0, ew, eh, buf_xsize=bw, buf_ysize=bh,
-                                   resample_alg=gdal.GRIORA_Average)
+            arr = _read(band, ex0, ey0, ew, eh, buf_xsize=bw, buf_ysize=bh, resample_alg=gdal.GRIORA_Average)
         except TypeError:
-            arr = band.ReadAsArray(ex0, ey0, ew, eh, buf_xsize=bw, buf_ysize=bh)
+            arr = _read(band, ex0, ey0, ew, eh, buf_xsize=bw, buf_ysize=bh)
     else:
-        arr = band.ReadAsArray(ex0, ey0, ew, eh)
+        arr = _read(band, ex0, ey0, ew, eh)
         bw, bh = ew, eh
     arr = arr.astype(np.float32)
     valid = _valid_mask(arr, nodata)
@@ -477,14 +536,20 @@ def render_window(src_path, dst_path, params, win, max_px=600000, zrange=None):
     bands = _bands(res, arr, valid, m, ch, cw, p, zmin, zmax)
 
     opts = ["COMPRESS=NONE"] + (["PHOTOMETRIC=RGB", "ALPHA=YES"] if color else [])
-    out = gdal.GetDriverByName("GTiff").Create(dst_path, cw, ch, len(bands), gdal.GDT_Byte, options=opts)
-    out.SetGeoTransform((gt[0] + (ex0 + cx0 * fx) * gt[1], gt[1] * fx, 0.0,
-                         gt[3] + (ey0 + cy0 * fy) * gt[5], 0.0, gt[5] * fy))
-    out.SetProjection(src.GetProjection())
-    if not color:
-        out.GetRasterBand(1).SetNoDataValue(0)
-    for i, b in enumerate(bands):
-        out.GetRasterBand(i + 1).WriteArray(b)
-    out.FlushCache()
-    out = None
+    out = _create(gdal.GetDriverByName("GTiff"), dst_path, cw, ch, len(bands), opts)
+    ok = False
+    try:
+        out.SetGeoTransform((gt[0] + (ex0 + cx0 * fx) * gt[1], gt[1] * fx, 0.0,
+                             gt[3] + (ey0 + cy0 * fy) * gt[5], 0.0, gt[5] * fy))
+        out.SetProjection(src.GetProjection())
+        if not color:
+            out.GetRasterBand(1).SetNoDataValue(0)
+        for i, b in enumerate(bands):
+            out.GetRasterBand(i + 1).WriteArray(b)
+        out.FlushCache()
+        ok = True
+    finally:
+        out = None
+        if not ok:
+            _remove_partial(dst_path)
     return True

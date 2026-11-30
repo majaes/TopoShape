@@ -1,7 +1,7 @@
 # -*- coding: utf-8 -*-
 # SPDX-License-Identifier: GPL-3.0-or-later
 # Copyright (C) 2026 ANABA MANGA
-"""Calcul en arriere-plan (QgsTask) puis ajout de la couche dans le projet."""
+"""Background computation (QgsTask), then the output layer is added to the project."""
 
 import os
 import tempfile
@@ -15,12 +15,12 @@ from .i18n import tr
 from .algorithm import apply_gray_style
 from .legend import apply_legend
 
-_tasks = []  # references pour eviter le ramasse-miettes
+_tasks = []  # references that keep tasks alive (no garbage collection)
 
 
 def temp_root():
-    """Dossier temporaire tel que QGIS le reconnait (forme longue, barres obliques) : les couches
-    qui y sont stockees recoivent l'indicateur « couche temporaire » (QgsMapLayer.isTemporary)."""
+    """Temporary folder as QGIS knows it (long form, forward slashes): layers stored in it get the
+    “temporary layer” indicator (QgsMapLayer.isTemporary)."""
     try:
         loc = QStandardPaths.writableLocation(QStandardPaths.StandardLocation.TempLocation)
     except AttributeError:
@@ -48,7 +48,7 @@ class ReliefTask(QgsTask):
         self.src, self.params, self.dst, self.layer_name = src, params, dst, layer_name
         self.error = None
 
-    # QgsTask fournit deja isCanceled() et setProgress(), utilises par core.run
+    # QgsTask already provides isCanceled() and setProgress(), used by core.run
     def run(self):
         try:
             return bool(core.run(self.src, self.dst, self.params, self))
@@ -58,8 +58,8 @@ class ReliefTask(QgsTask):
 
 
 def start_relief_task(iface, src, params, dst, layer_name, load=True, on_progress=None, on_done=None):
-    """params : core.ReliefParams. dst=None : fichier temporaire (dossier temporaire du systeme).
-    on_done(ok, message) est appele a la fin."""
+    """params: core.ReliefParams. dst=None: temporary file (system temporary folder).
+    on_done(ok, message) is called at the end."""
     temporary = dst is None
     if temporary:
         folder = os.path.join(temp_root(), "toposhape")

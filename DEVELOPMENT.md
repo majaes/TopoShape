@@ -44,7 +44,7 @@ docs/images/          README screenshots
 
 ## Tests
 
-The engine tests need GDAL and NumPy, available in the Python bundled with QGIS:
+The engine and plugin-logic tests need GDAL and NumPy, available in the Python bundled with QGIS:
 
 ```powershell
 & "C:\Program Files\QGIS 4.0.1\bin\python-qgis.bat" -m unittest discover -s tests -v

@@ -5,7 +5,26 @@ All notable changes to TopoShape are documented here. The format follows
 
 ## [Unreleased]
 
+### Fixed
+- The startup cleanup no longer deletes the preview folder of the panel that opens automatically (the preview failed
+  right after an install).
+- The layer list refreshes when layers are added to or removed from the project.
+- The plugin no longer switches GDAL to exception mode for the whole QGIS process; errors are checked explicitly.
+- A cancelled or failed run deletes its partial output file.
+- Rotated rasters are rejected with a clear message; SRTM detection results are cached.
+- Running over an existing output file asks for confirmation.
+- A temporary folder owned by a process we cannot query (access denied) is treated as still in use.
+
+### Added
+- Tests for cancellation, GDAL state, rotated rasters, detection cache, temporary-folder rules, translations and
+  palette files (27 tests, run on QGIS 3.44 and 4.0).
+- Plugin messages go to the QGIS log panel (tab “TopoShape”); `.flake8` configuration (120 columns).
+
+### Removed
+- Stray `*_styles.db` files from the repository (now ignored).
+
 ### Changed
+- Source comments and docstrings are now in English.
 - The panel opens automatically once right after the plugin is installed or updated (marker file in the plugin folder;
   a reinstall opens it again, normal QGIS starts do not).
 - The “Language” text next to the EN | FR toggle is removed.

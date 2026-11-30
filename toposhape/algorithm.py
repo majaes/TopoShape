@@ -108,6 +108,14 @@ class ReliefRevealAlgorithm(QgsProcessingAlgorithm):
     def icon(self):
         return QIcon(os.path.join(os.path.dirname(__file__), "icon.svg"))
 
+    def flags(self):
+        # Reste utilisable (menu « Avancé », processing.run, scripts) mais masqué dans la boîte à outils.
+        try:
+            hide = Qgis.ProcessingAlgorithmFlag.HideFromToolbox
+        except AttributeError:
+            hide = QgsProcessingAlgorithm.FlagHideFromToolbox
+        return super().flags() | hide
+
     def group(self):
         return "TopoShape"
 

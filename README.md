@@ -43,8 +43,8 @@ ou **Extensions ▸ TopoShape**.
 Le calcul tourne en arrière-plan (progression et annulation dans la barre de tâches de QGIS).
 Sortie : GeoTIFF 8 bits (valeurs 1–255, 0 = pas de donnée).
 
-Les réglages fins (azimut, altitude du soleil, dispersion, lissage, contraste…) restent disponibles dans la
-boîte à outils **Traitement ▸ TopoShape ▸ Révéler le relief**.
+L'algorithme n'apparaît plus dans la boîte à outils Traitement ; il reste accessible via le menu **Avancé** de l'interface (ouverture dans la fenêtre Traitement, copie de la commande Python) et par script :
+`processing.run("toposhape:revealrelief", {...})`.
 
 ## Structure
 

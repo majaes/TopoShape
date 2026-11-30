@@ -22,6 +22,7 @@ from . import core, detect
 TOOLTIP_ROLE = 3  # Qt.ToolTipRole (meme valeur en Qt5 et Qt6)
 HELP_URL = "https://github.com/majaes/TopoShape#readme"
 ALG_ID = "toposhape:revealrelief"
+ICON = os.path.join(os.path.dirname(__file__), "icon.svg")
 
 LEVEL_TEXT = {
     "faible": "Relief doux : grandes formes, bruit SRTM atténué.",
@@ -65,7 +66,8 @@ class ReliefDialog(QDialog):
         self._skipped = 0
         self._task = None
         self._t0 = 0.0
-        self.setWindowTitle("TopoShape - Révéler le relief SRTM")
+        self.setWindowTitle("TopoShape - Révéler le relief")
+        self.setWindowIcon(QIcon(ICON))
         self.setMinimumSize(640, 560)
         self._build()
         self.refresh_layers()
@@ -381,7 +383,12 @@ class ReliefDialog(QDialog):
                   "TINT": p.tint, "HYPSO": p.hypso}
         if d:
             params["INPUT"] = d["path"]
-        processing.execAlgorithmDialog(ALG_ID, params)
+        dlg = processing.createAlgorithmDialog(ALG_ID, params)
+        if dlg is None:
+            return
+        dlg.setWindowIcon(QIcon(ICON))
+        self._proc_dialog = dlg  # reference
+        dlg.show()
 
     # ------------------------------------------------------------ execution
     def _log(self, text):
@@ -397,7 +404,7 @@ class ReliefDialog(QDialog):
         name = self.txt_name.text().strip() or "relief"
         self.bar.setValue(0)
         self.log.clear()
-        self._log("Algorithme TopoShape : Révéler le relief (SRTM)")
+        self._log("Algorithme TopoShape : Révéler le relief")
         self._log("Entrée : %s" % d["path"])
         self._log("Niveau : %s — mode : %s" % (self.cmb_level.currentText(), self.cmb_mode.currentText()))
         skip = ("band", "tile_size") if p.mode == "couleur" else (

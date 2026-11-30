@@ -42,7 +42,7 @@ Le calcul tourne en arrière-plan (progression et annulation dans la barre de t�
 Sortie : GeoTIFF 8 bits (valeurs 1–255, 0 = pas de donnée).
 
 Les réglages fins (azimut, altitude du soleil, dispersion, lissage, contraste…) restent disponibles dans la
-boîte à outils **Traitement ▸ TopoShape ▸ Relief ▸ Révéler le relief (SRTM)**.
+boîte à outils **Traitement ▸ TopoShape ▸ Révéler le relief**.
 
 ## Structure
 

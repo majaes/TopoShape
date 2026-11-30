@@ -49,7 +49,7 @@ class TopoShapePlugin:
         self.provider = TopoShapeProvider()
         QgsApplication.processingRegistry().addProvider(self.provider)
 
-        self.action = QAction(QIcon(ICON), "Révéler le relief (SRTM)…", self.iface.mainWindow())
+        self.action = QAction(QIcon(ICON), "TopoShape - Révéler le relief…", self.iface.mainWindow())
         self.action.setToolTip("TopoShape : révéler le relief d'un MNT SRTM")
         self.action.triggered.connect(self.run)
         self.toolbar = self.iface.addToolBar("TopoShape")

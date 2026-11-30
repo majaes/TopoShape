@@ -19,6 +19,10 @@ from qgis.core import (
     QgsSingleBandGrayRenderer,
 )
 
+import os
+
+from qgis.PyQt.QtGui import QIcon
+
 from . import core
 
 
@@ -90,10 +94,13 @@ class ReliefRevealAlgorithm(QgsProcessingAlgorithm):
         return "revealrelief"
 
     def displayName(self):
-        return "Révéler le relief (SRTM)"
+        return "Révéler le relief"
+
+    def icon(self):
+        return QIcon(os.path.join(os.path.dirname(__file__), "icon.svg"))
 
     def group(self):
-        return "Relief"
+        return "TopoShape"
 
     def groupId(self):
         return "relief"

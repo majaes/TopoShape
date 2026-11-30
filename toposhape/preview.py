@@ -14,6 +14,7 @@ from qgis.PyQt.QtCore import QObject, QTimer
 
 from . import core
 from .algorithm import apply_gray_style
+from .legend import apply_legend
 from .runner import _can_cancel, temp_root
 
 DEBOUNCE_MS = 150
@@ -173,13 +174,13 @@ class LivePreview(QObject):
             return
         self.zrange = task.zrange or self.zrange
         if task.written:
-            self._show(task.dst)
+            self._show(task.dst, task.params)
         if self.dirty:
             self.dirty = False
             self.request()
 
     # --------------------------------------------------------------- affichage
-    def _show(self, path):
+    def _show(self, path, params=None):
         name = "%s (aperçu)" % self.name
         self.files.append(path)
         if self.layer is None:
@@ -193,6 +194,8 @@ class LivePreview(QObject):
         else:
             self.layer.setDataSource(path, name, "gdal")
         apply_gray_style(self.layer)
+        if params is not None:
+            apply_legend(self.layer, params)
         self.layer.triggerRepaint()
         self._cleanup(keep=path)
 

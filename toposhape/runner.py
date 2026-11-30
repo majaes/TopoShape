@@ -12,6 +12,7 @@ from qgis.PyQt.QtCore import QStandardPaths
 
 from . import core
 from .algorithm import apply_gray_style
+from .legend import apply_legend
 
 _tasks = []  # references pour eviter le ramasse-miettes
 
@@ -79,6 +80,7 @@ def start_relief_task(iface, src, params, dst, layer_name, load=True, on_progres
         layer = QgsRasterLayer(dst, layer_name)
         if layer.isValid():
             apply_gray_style(layer)
+            apply_legend(layer, params)
             QgsProject.instance().addMapLayer(layer)
             done(True, "Couche « %s » ajoutée%s." % (layer_name, " (temporaire)" if temporary else ""), "Success")
         else:

@@ -37,6 +37,8 @@ Ouvrir le panneau latéral (ancré à droite, comme les autres extensions) par l
 
 **Aperçu en temps réel** : la case « Aperçu en temps réel » (cochée par défaut) crée une couche « … (aperçu) » calculée sur la zone visible de la carte. Elle se met à jour à chaque déplacement des curseurs, changement de niveau, de mode ou de palette, et à chaque zoom ou déplacement de la carte. « Exécuter » calcule l'image complète (la couche d'aperçu est alors désactivée, mais reste dans les couches).
 
+**Légende d'altitude** : en mode couleur, la couche générée (et l'aperçu) porte une barre de couleurs continue (altitudes minimale et maximale de la palette). Elle s'affiche dans le panneau Couches et dans l'objet « Légende » d'une mise en page. Elle n'est pas enregistrée dans le projet QGIS. Désélectionner la couche dans le panneau supprime la couche virtuelle d'aperçu.
+
 Le calcul tourne en arrière-plan (progression et annulation dans la barre de tâches de QGIS).
 Sortie : GeoTIFF 8 bits (valeurs 1–255, 0 = pas de donnée).
 

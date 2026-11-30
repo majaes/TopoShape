@@ -375,7 +375,7 @@ class ReliefDialog(QWidget):
             self.lbl_info.setText("" if self.cmb.count() > 1 else
                                   "Aucun raster SRTM chargé dans QGIS : chargez-en un ou utilisez « … » "
                                   "pour en sélectionner un sur le disque.")
-            self.preview.stop()
+            self.preview.remove()   # couche deselectionnee : la couche virtuelle d'apercu est supprimee
             return
         self.lbl_info.setText(detect.crs_label(d["path"]))
         if d["path"] != self._last_path:

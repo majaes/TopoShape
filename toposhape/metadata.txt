@@ -5,7 +5,7 @@ qgisMaximumVersion=4.99
 supportsQt6=True
 description=Reveal the relief of SRTM elevation models: multidirectional hillshade, local relief, elevation tints and live preview
 about=TopoShape turns an SRTM DEM into a highly readable relief image. It combines a multidirectional hillshade with a locally normalized relief that brings out valleys, ridges, meanders and escarpments, even on flat terrain. Optional elevation tints use a fully configurable palette (loadable and savable as text files), with warm/cool light tones, image adjustments (brightness, saturation, contrast, gamma, invert) and a live preview computed on the visible map area. The elevation legend can be used in print layouts or exported as an image. Large rasters are processed tile by tile. The interface is available in English and French (switch inside the panel). Uses only GDAL and NumPy, both shipped with QGIS. Works with QGIS 3.44+ (Qt5) and QGIS 4.x (Qt6).
-version=0.9.0
+version=0.9.1
 author=ANABA MANGA
 email=majaesabana@gmail.com
 category=Raster
@@ -17,5 +17,8 @@ icon=icon.svg
 experimental=True
 deprecated=False
 hasProcessingProvider=yes
-changelog=0.9.0
+changelog=0.9.1
+    * Optional update channel: a box in the About tab (off by default) adds the anbmng.com plugin repository to QGIS so it reports new versions.
+    * Inactive "Support TopoShape" button (the donation page is not set up yet).
+    0.9.0
     * First public release: docked panel, live preview, configurable elevation palette, image adjustments, elevation legend (layout and image export), bilingual interface (English / French), automatic cleanup of temporary files.

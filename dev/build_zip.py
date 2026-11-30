@@ -1,6 +1,6 @@
 # -*- coding: utf-8 -*-
 # SPDX-License-Identifier: GPL-3.0-or-later
-"""Builds the installable plugin archive: dist/toposhape-<version>.zip (and a copy named toposhape.zip).
+"""Builds the installable plugin archive: dist/toposhape-<version>.zip (the version comes from metadata.txt).
 
 Usage (any Python 3):  python dev/build_zip.py
 The archive contains a single top-level `toposhape/` folder (what QGIS expects), without caches."""

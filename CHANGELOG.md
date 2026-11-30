@@ -3,7 +3,7 @@
 All notable changes to TopoShape are documented here. The format follows
 [Keep a Changelog](https://keepachangelog.com/) and the project uses [semantic versioning](https://semver.org/).
 
-## [Unreleased]
+## [0.9.1] - 2026-11-30
 
 ### Added
 - Optional update channel: the **About** tab has a box (off by default) that adds the anbmng.com plugin repository
@@ -34,4 +34,5 @@ First public release.
 - Hidden Processing algorithm `toposhape:revealrelief` for scripting (`processing.run`).
 - Compatible with QGIS 3.44+ (Qt5) and QGIS 4.x (Qt6).
 
+[0.9.1]: https://github.com/majaes/TopoShape/releases/tag/v0.9.1
 [0.9.0]: https://github.com/majaes/TopoShape/releases/tag/v0.9.0

@@ -13,6 +13,7 @@ from qgis.core import (
 from qgis.PyQt.QtCore import QObject, QTimer
 
 from . import core
+from .i18n import tr
 from .algorithm import apply_gray_style
 from .legend import apply_legend
 from .runner import _can_cancel, temp_root
@@ -23,7 +24,7 @@ MAX_PX = 600000  # pixels calcules par apercu (au-dela : sous-echantillonnage)
 
 class PreviewTask(QgsTask):
     def __init__(self, src, dst, params, win, zrange):
-        super().__init__("TopoShape : aperçu", _can_cancel())
+        super().__init__("TopoShape: preview", _can_cancel())
         self.src, self.dst, self.params, self.win, self.zrange = src, dst, params, win, zrange
         self.written = False
         self.error = None
@@ -162,7 +163,7 @@ class LivePreview(QObject):
 
     def _failed(self, task):
         if task.error:
-            QgsMessageLog.logMessage("Aperçu : %s" % task.error, "TopoShape")
+            QgsMessageLog.logMessage("Preview: %s" % task.error, "TopoShape")
         self.task = None
         if self.dirty and self.active:
             self.dirty = False
@@ -181,7 +182,7 @@ class LivePreview(QObject):
 
     # --------------------------------------------------------------- affichage
     def _show(self, path, params=None):
-        name = "%s (aperçu)" % self.name
+        name = "%s %s" % (self.name, tr("(preview)"))
         self.files.append(path)
         if self.layer is None:
             layer = QgsRasterLayer(path, name)

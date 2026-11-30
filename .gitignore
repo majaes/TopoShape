@@ -13,3 +13,6 @@ toposhape.zip
 .vscode/
 .idea/
 Thumbs.db
+
+# Build output
+dist/

@@ -13,6 +13,7 @@ from qgis.PyQt.QtWidgets import (
 )
 
 from . import core
+from .i18n import tr
 
 HEADER = "# Fichier d'export QGIS de palette de couleur"
 
@@ -66,7 +67,7 @@ class PaletteEditor(QWidget):
         lay.addWidget(self.ramp_btn)   # occupe toute la largeur (colonnes Valeur + Couleur)
 
         self.table = QTableWidget(0, 2)
-        self.table.setHorizontalHeaderLabels(["Valeur", "Couleur"])
+        self.table.setHorizontalHeaderLabels([tr("Value"), tr("Color")])
         self.table.verticalHeader().setVisible(False)
         hh = self.table.horizontalHeader()
         hh.setSectionResizeMode(QHeaderView.ResizeMode.Stretch)
@@ -76,16 +77,17 @@ class PaletteEditor(QWidget):
         lay.addWidget(self.table)
 
         row = QHBoxLayout()
-        self.btn_add = _icon_button(["/symbologyAdd.svg", "/mActionAdd.svg"], "+", "Ajouter un palier")
-        self.btn_del = _icon_button(["/symbologyRemove.svg", "/mActionRemove.svg"], "−", "Supprimer le palier sélectionné")
-        self.btn_inv = _icon_button(["/mActionReverse.svg", "/mActionReload.svg"], "⇄", "Inverser les couleurs de la palette")
-        self.btn_load = _icon_button(["/mActionFileOpen.svg"], "↑", "Charger une palette (.txt)")
-        self.btn_save = _icon_button(["/mActionFileSave.svg"], "↓", "Enregistrer la palette (.txt)")
+        self.btn_add = _icon_button(["/symbologyAdd.svg", "/mActionAdd.svg"], "+", "Add a step")
+        self.btn_del = _icon_button(["/symbologyRemove.svg", "/mActionRemove.svg"], "−", "Remove the selected step")
+        self.btn_inv = _icon_button(["/mActionReverse.svg", "/mActionReload.svg"], "⇄", "Invert the palette colors")
+        self.btn_load = _icon_button(["/mActionFileOpen.svg"], "↑", "Load a palette (.txt)")
+        self.btn_save = _icon_button(["/mActionFileSave.svg"], "↓", "Save the palette (.txt)")
         for b in (self.btn_add, self.btn_del, self.btn_inv, self.btn_load, self.btn_save):
             row.addWidget(b)
         row.addStretch(1)
         lay.addLayout(row)
 
+        self.retranslate()
         self.ramp_btn.colorRampChanged.connect(self._ramp_edited)
         self.btn_add.clicked.connect(self.add_stop)
         self.btn_del.clicked.connect(self.remove_stop)
@@ -93,6 +95,13 @@ class PaletteEditor(QWidget):
         self.btn_load.clicked.connect(self.load)
         self.btn_save.clicked.connect(self.save)
         self.reset()
+
+    def retranslate(self):
+        self.table.setHorizontalHeaderLabels([tr("Value"), tr("Color")])
+        for b, text in ((self.btn_add, "Add a step"), (self.btn_del, "Remove the selected step"),
+                        (self.btn_inv, "Invert the palette colors"), (self.btn_load, "Load a palette (.txt)"),
+                        (self.btn_save, "Save the palette (.txt)")):
+            b.setToolTip(tr(text))
 
     # --------------------------------------------------------------- donnees
     def stops(self):
@@ -249,17 +258,17 @@ class PaletteEditor(QWidget):
         self._rows_to_ramp()
 
     def save(self):
-        path, _ = QFileDialog.getSaveFileName(self, "Enregistrer la palette", "palette_topo.txt", "Palette (*.txt)")
+        path, _ = QFileDialog.getSaveFileName(self, tr("Save the palette"), "palette_topo.txt", tr("Palette (*.txt)"))
         if path:
             if not path.lower().endswith(".txt"):
                 path += ".txt"
             self.save_file(path)
 
     def load(self):
-        path, _ = QFileDialog.getOpenFileName(self, "Charger une palette", "", "Palette (*.txt)")
+        path, _ = QFileDialog.getOpenFileName(self, tr("Load a palette"), "", tr("Palette (*.txt)"))
         if not path:
             return
         try:
             self.load_file(path)
         except (OSError, ValueError):
-            QMessageBox.warning(self, "TopoShape", "Fichier de palette invalide.")
+            QMessageBox.warning(self, "TopoShape", tr("Invalid palette file."))

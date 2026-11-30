@@ -53,7 +53,7 @@ def apply_legend(layer, params):
     layer.triggerRepaint()
 
 
-def render_legend_image(stops, hypso, title="Altitude (m)", width=380, height=720):
+def render_legend_image(stops, hypso, title="Elevation (m)", width=380, height=720):
     """Barre de couleurs verticale avec graduation (altitudes des paliers) -> QImage (fond blanc)."""
     from qgis.PyQt.QtCore import QPointF, QRectF, Qt
     from qgis.PyQt.QtGui import QFont, QImage, QLinearGradient, QPainter, QPen

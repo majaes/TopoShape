@@ -11,6 +11,7 @@ from qgis.core import Qgis, QgsApplication, QgsProject, QgsRasterLayer, QgsTask
 from qgis.PyQt.QtCore import QStandardPaths
 
 from . import core
+from .i18n import tr
 from .algorithm import apply_gray_style
 from .legend import apply_legend
 
@@ -43,7 +44,7 @@ def _can_cancel():
 
 class ReliefTask(QgsTask):
     def __init__(self, src, params, dst, layer_name):
-        super().__init__("TopoShape : %s" % layer_name, _can_cancel())
+        super().__init__(tr("TopoShape: %s") % layer_name, _can_cancel())
         self.src, self.params, self.dst, self.layer_name = src, params, dst, layer_name
         self.error = None
 
@@ -75,22 +76,22 @@ def start_relief_task(iface, src, params, dst, layer_name, load=True, on_progres
 
     def finished_ok():
         if not load:
-            done(True, "Terminé : %s" % dst, "Success")
+            done(True, tr("Done: %s") % dst, "Success")
             return
         layer = QgsRasterLayer(dst, layer_name)
         if layer.isValid():
             apply_gray_style(layer)
             apply_legend(layer, params)
             QgsProject.instance().addMapLayer(layer)
-            done(True, "Couche « %s » ajoutée%s." % (layer_name, " (temporaire)" if temporary else ""), "Success")
+            done(True, tr("Layer “%s” added%s.") % (layer_name, tr(" (temporary)") if temporary else ""), "Success")
         else:
-            done(False, "Couche produite illisible : %s" % dst, "Critical")
+            done(False, tr("Output layer unreadable: %s") % dst, "Critical")
 
     def finished_fail():
         if task.error:
-            done(False, "Échec : %s" % task.error, "Critical", 0)
+            done(False, tr("Failed: %s") % task.error, "Critical", 0)
         else:
-            done(False, "Traitement annulé.", "Warning", 4)
+            done(False, tr("Cancelled."), "Warning", 4)
 
     task.taskCompleted.connect(finished_ok)
     task.taskTerminated.connect(finished_fail)

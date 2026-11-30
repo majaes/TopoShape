@@ -1,33 +1,33 @@
 # -*- coding: utf-8 -*-
 # SPDX-License-Identifier: GPL-3.0-or-later
 # Copyright (C) 2026 ANABA MANGA
-"""Interface TopoShape, construite sur le modele des fenetres Traitement de QGIS."""
+"""TopoShape panel, modelled on the QGIS Processing dialogs (bilingual EN/FR, English by default)."""
 
 import dataclasses
-import json
 import os
 import re
 import time
 
 from qgis.core import Qgis, QgsApplication, QgsIconUtils, QgsProject, QgsRasterLayer
 from qgis.gui import QgsCollapsibleGroupBox, QgsDoubleSpinBox, QgsFileWidget
-from qgis.PyQt.QtCore import Qt, QUrl, pyqtSignal
-from qgis.PyQt.QtGui import QBrush, QColor, QDesktopServices, QIcon, QLinearGradient, QPainter, QPixmap
+from qgis.PyQt.QtCore import Qt, pyqtSignal
+from qgis.PyQt.QtGui import QIcon
 from qgis.PyQt.QtWidgets import (
-    QCheckBox, QComboBox, QFileDialog, QFormLayout, QHBoxLayout, QLabel, QLineEdit,
-    QProgressBar, QPushButton, QScrollArea, QSlider, QTabWidget, QTextEdit, QToolButton,
-    QVBoxLayout, QWidget,
+    QButtonGroup, QCheckBox, QComboBox, QFileDialog, QFormLayout, QHBoxLayout, QLabel, QProgressBar,
+    QPushButton, QScrollArea, QSlider, QTabWidget, QTextBrowser, QTextEdit, QToolButton, QVBoxLayout, QWidget,
 )
 
-from . import core, detect
+from . import core, detect, i18n
+from .about import about_html
+from .i18n import tr
 from .palette_widget import PaletteEditor, _icon_button
 from .preview import LivePreview
 
-PLACEHOLDER = "Sélectionner une couche SRTM…"
+PLACEHOLDER = "Select an SRTM layer…"
 
-TOOLTIP_ROLE = 3  # Qt.ToolTipRole (meme valeur en Qt5 et Qt6)
-ALG_ID = "toposhape:revealrelief"
+TOOLTIP_ROLE = 3  # Qt.ToolTipRole (same value in Qt5 and Qt6)
 ICON = os.path.join(os.path.dirname(__file__), "icon.svg")
+
 
 def _msg_level(name):
     try:
@@ -43,21 +43,9 @@ def _storage_save():
         return QgsFileWidget.SaveFile
 
 
-def _palette_icon(stops):
-    """Pastille degradee illustrant une palette."""
-    pm = QPixmap(64, 14)
-    painter = QPainter(pm)
-    grad = QLinearGradient(0, 0, 64, 0)
-    for pos, (r, g, b) in stops:
-        grad.setColorAt(pos, QColor(int(r * 255), int(g * 255), int(b * 255)))
-    painter.fillRect(0, 0, 64, 14, QBrush(grad))
-    painter.end()
-    return QIcon(pm)
-
-
 class LabeledSlider(QWidget):
-    """Curseur + champ numerique (saisie directe ou fleches haut/bas) + bouton de reinitialisation.
-    Le champ est l'element de reference : il accepte des valeurs plus fines que le pas du curseur."""
+    """Slider + numeric field (direct typing or up/down arrows) + reset button.
+    The field is the reference: it accepts finer values than the slider step."""
 
     valueChanged = pyqtSignal(float)
 
@@ -72,14 +60,13 @@ class LabeledSlider(QWidget):
         self._spin.setDecimals(decimals)
         self._spin.setSingleStep(arrow_step if arrow_step else step)
         self._spin.setSuffix(suffix)
-        self._spin.setKeyboardTracking(False)       # la saisie est prise en compte a la validation
+        self._spin.setKeyboardTracking(False)       # typed values are applied on validation
         self._spin.setShowClearButton(False)
         self._spin.setAlignment(Qt.AlignmentFlag.AlignRight)
         self._spin.setMinimumWidth(82)
         self._reset = QToolButton()
         self._reset.setAutoRaise(True)
         self._reset.setIcon(QgsApplication.getThemeIcon("/mActionUndo.svg"))
-        self._reset.setToolTip("Réinitialiser à la valeur par défaut")
         self._reset.clicked.connect(self.reset)
         lay = QHBoxLayout(self)
         lay.setContentsMargins(0, 0, 0, 0)
@@ -91,6 +78,10 @@ class LabeledSlider(QWidget):
         self._spin.setValue(value)
         self._sync_slider()
         self._refresh()
+        self.retranslate()
+
+    def retranslate(self):
+        self._reset.setToolTip(tr("Reset to default value"))
 
     def _sync_slider(self):
         self._slider.blockSignals(True)
@@ -116,7 +107,7 @@ class LabeledSlider(QWidget):
         return round(self._spin.value(), 6)
 
     def setValue(self, v):
-        self._spin.setValue(float(v))     # declenche _from_spin si la valeur change
+        self._spin.setValue(float(v))     # triggers _from_spin when the value changes
         self._sync_slider()
         self._refresh()
 
@@ -124,44 +115,74 @@ class LabeledSlider(QWidget):
         self.setValue(self._default)
 
 
-def _spin(lo, hi, value, decimals=1, step=1.0):
-    w = QgsDoubleSpinBox()
-    w.setRange(lo, hi)
-    w.setDecimals(decimals)
-    w.setSingleStep(step)
-    w.setValue(value)
-    return w
-
-
 class ReliefDialog(QWidget):
-    """Panneau TopoShape, heberge dans un QgsDockWidget ancre a droite de la fenetre QGIS."""
+    """TopoShape panel, hosted in a QgsDockWidget docked on the right of the QGIS window."""
 
     def __init__(self, iface, parent=None):
         super().__init__(parent)
-        self.dock = None   # renseigne par le plugin
+        self.dock = None   # set by the plugin
         self.iface = iface
         self._last_path = None
         self._task = None
         self._t0 = 0.0
-        self.setWindowTitle("TopoShape - Révéler le relief")
+        self._tr_items = []     # (setter, English source text), re-applied on language change
+        self._sliders = []
+        self.setWindowTitle(tr("TopoShape - Reveal relief"))
         self.setWindowIcon(QIcon(ICON))
         self.setMinimumWidth(360)
         self.preview = LivePreview(iface, self)
         self._build()
         self.refresh_layers()
+        i18n.add_listener(self.retranslate)
 
-    # ------------------------------------------------------------------ UI
+    # ------------------------------------------------------------------ i18n helpers
+    def _t(self, setter, text):
+        """Registers a translatable text and applies it now."""
+        self._tr_items.append((setter, text))
+        setter(tr(text))
+
     def _label(self, text, layout):
-        lbl = QLabel(text)
+        lbl = QLabel()
+        self._t(lbl.setText, text)
         layout.addWidget(lbl)
         return lbl
 
+    def _slider(self, *args, **kwargs):
+        w = LabeledSlider(*args, **kwargs)
+        self._sliders.append(w)
+        return w
+
+    def retranslate(self):
+        """Language change: refresh every registered text."""
+        for setter, text in self._tr_items:
+            setter(tr(text))
+        for w in self._sliders:
+            w.retranslate()
+        self.palette.retranslate()
+        self.setWindowTitle(tr("TopoShape - Reveal relief"))
+        self.tabs.setTabText(0, tr("Settings"))
+        self.tabs.setTabText(1, tr("Log"))
+        self.tabs.setTabText(2, tr("About"))
+        self.about.setHtml(about_html(i18n.language()))
+        self.btn_en.blockSignals(True)
+        self.btn_fr.blockSignals(True)
+        self.btn_en.setChecked(i18n.language() == "en")
+        self.btn_fr.setChecked(i18n.language() == "fr")
+        self.btn_en.blockSignals(False)
+        self.btn_fr.blockSignals(False)
+        self.refresh_layers()      # placeholder, "(disk)" suffixes and the info line
+
+    def _on_language_button(self, code, checked):
+        if checked:
+            i18n.set_language(code)
+
+    # ------------------------------------------------------------------ UI
     def _build(self):
         root = QVBoxLayout(self)
         self.tabs = QTabWidget()
         root.addWidget(self.tabs, 1)
 
-        # ---- onglet Parametres (zone defilante, libelle au-dessus de chaque champ)
+        # ---- Settings tab (scroll area, label above each field)
         scroll = QScrollArea()
         scroll.setWidgetResizable(True)
         scroll.setHorizontalScrollBarPolicy(Qt.ScrollBarPolicy.ScrollBarAlwaysOff)
@@ -169,14 +190,35 @@ class ReliefDialog(QWidget):
         scroll.setWidget(page)
         v = QVBoxLayout(page)
 
-        self._label("Couche en entrée (MNT SRTM)", v)
+        # language toggle (above the input layer section)
+        lang_row = QHBoxLayout()
+        self.lbl_lang = QLabel()
+        self._t(self.lbl_lang.setText, "Language")
+        lang_row.addWidget(self.lbl_lang)
+        lang_row.addStretch(1)
+        self.btn_en, self.btn_fr = QPushButton("EN"), QPushButton("FR")
+        group = QButtonGroup(self)
+        group.setExclusive(True)
+        for b in (self.btn_en, self.btn_fr):
+            b.setCheckable(True)
+            b.setFixedWidth(46)
+            b.setStyleSheet("QPushButton:checked { background-color: #589632; color: white; font-weight: bold; }")
+            group.addButton(b)
+            lang_row.addWidget(b)
+        self.btn_en.setChecked(i18n.language() == "en")
+        self.btn_fr.setChecked(i18n.language() == "fr")
+        self.btn_en.toggled.connect(lambda c: self._on_language_button("en", c))
+        self.btn_fr.toggled.connect(lambda c: self._on_language_button("fr", c))
+        v.addLayout(lang_row)
+
+        self._label("Input layer (SRTM DEM)", v)
         row = QHBoxLayout()
         self.cmb = QComboBox()
         self.btn_browse = QToolButton()
         self.btn_browse.setText("…")
-        self.btn_browse.setToolTip("Sélectionner un raster SRTM sur le disque…")
-        self.btn_clear = _icon_button(["/mIconClearText.svg", "/mActionDeleteSelected.svg"], "✕",
-                                      "Retirer la sélection du raster")
+        self._t(self.btn_browse.setToolTip, "Select an SRTM raster from disk…")
+        self.btn_clear = _icon_button(["/mIconClearText.svg", "/mActionDeleteSelected.svg"], "✕", "")
+        self._t(self.btn_clear.setToolTip, "Remove the raster selection")
         self.btn_clear.clicked.connect(lambda: self.cmb.setCurrentIndex(0))
         row.addWidget(self.cmb, 1)
         row.addWidget(self.btn_clear)
@@ -187,84 +229,93 @@ class ReliefDialog(QWidget):
         self.lbl_info.setEnabled(False)
         v.addWidget(self.lbl_info)
 
-        self.chk_live = QCheckBox("Aperçu en temps réel (zone visible de la carte)")
-        self.chk_live.setToolTip("Recalcule automatiquement la couche d'aperçu à chaque changement de réglage "
-                                 "et à chaque déplacement ou zoom de la carte. « Exécuter » calcule l'image complète.")
+        self.chk_live = QCheckBox()
+        self._t(self.chk_live.setText, "Live preview (visible map area)")
+        self._t(self.chk_live.setToolTip,
+                "Automatically recomputes the preview layer whenever a setting changes or the map is panned or "
+                "zoomed. “Run” computes the full image.")
         self.chk_live.setChecked(True)
         v.addWidget(self.chk_live)
 
-        self._label("Niveau de détail du relief", v)
-        self.sl_detail = LabeledSlider(0, 100, 0, 0, 1, " %")
+        self._label("Relief detail level", v)
+        self.sl_detail = self._slider(0, 100, 0, 0, 1, " %")
         v.addWidget(self.sl_detail)
 
-        self._label("Mode de rendu (relief gris → couleur)", v)
-        self.sl_color = LabeledSlider(0, 100, 0, 0, 1, " %")
-        self.sl_color.setToolTip("0 % : relief en niveaux de gris — 100 % : couleur pleine (altitude + relief)")
+        self._label("Rendering mode (gray relief → color)", v)
+        self.sl_color = self._slider(0, 100, 0, 0, 1, " %")
+        self._t(self.sl_color.setToolTip, "0 %: grayscale relief — 100 %: full color (elevation + relief)")
         v.addWidget(self.sl_color)
 
-        # ---- palette d'altitude : se deroule sous les curseurs quand la part de couleur > 0
+        # ---- elevation palette: unrolls under the sliders when the color share is > 0
         self.box_palette = QWidget()
         pv = QVBoxLayout(self.box_palette)
         pv.setContentsMargins(0, 0, 0, 0)
-        self._label("Palette d'altitude", pv)
+        self._label("Elevation palette", pv)
         self.palette = PaletteEditor()
         pv.addWidget(self.palette)
-        self.btn_legend = QPushButton("Exporter la légende (image)…")
-        self.btn_legend.setToolTip("Enregistre la barre de couleurs d'altitude en image PNG ou JPEG")
+        self.btn_legend = QPushButton()
+        self._t(self.btn_legend.setText, "Export legend (image)…")
+        self._t(self.btn_legend.setToolTip, "Saves the elevation color bar as a PNG or JPEG image")
         self.btn_legend.clicked.connect(self.export_legend)
         pv.addWidget(self.btn_legend)
         v.addWidget(self.box_palette)
 
-        # ---- definition du relief (repliee par defaut)
-        self.adv = QgsCollapsibleGroupBox("Définition du relief")
+        # ---- relief definition (collapsed by default)
+        self.adv = QgsCollapsibleGroupBox()
+        self._t(self.adv.setTitle, "Relief definition")
         self.adv.setObjectName("topo_definition_relief")
-        self.adv.setSaveCollapsedState(False)   # evite que les groupes se partagent un etat memorise
+        self.adv.setSaveCollapsedState(False)   # avoids sharing a remembered state between groups
         av = QVBoxLayout(self.adv)
-        self.sp_z = LabeledSlider(0.1, 20, 1.0, 2, 0.1, " ×", 0.01)
-        self.sp_az = LabeledSlider(0, 360, 315, 0, 1, "°")
-        self.sp_alt = LabeledSlider(5, 85, 40, 0, 1, "°")
-        self.sp_spread = LabeledSlider(0, 180, 90, 0, 1, "°")
-        for text, w in (("Facteur Z (exagération verticale)", self.sp_z),
-                        ("Orientation de l'éclairage (°)", self.sp_az),
-                        ("Altitude de l'éclairage (°)", self.sp_alt),
-                        ("Dispersion de l'éclairage (°, 0 = ombrage classique)", self.sp_spread)):
+        self.sp_z = self._slider(0.1, 20, 1.0, 2, 0.1, " ×", 0.01)
+        self.sp_az = self._slider(0, 360, 315, 0, 1, "°")
+        self.sp_alt = self._slider(5, 85, 40, 0, 1, "°")
+        self.sp_spread = self._slider(0, 180, 90, 0, 1, "°")
+        for text, w in (("Z factor (vertical exaggeration)", self.sp_z),
+                        ("Light azimuth (°)", self.sp_az),
+                        ("Light altitude (°)", self.sp_alt),
+                        ("Light spread (°, 0 = classic hillshade)", self.sp_spread)):
             self._label(text, av)
             av.addWidget(w)
         v.addWidget(self.adv)
 
-        # ---- reglages d'image (luminosite, saturation, contraste, gamma, inversion) ; repliee par defaut
-        self.grp_color = QgsCollapsibleGroupBox("Réglages de l'image")
+        # ---- image adjustments (collapsed by default)
+        self.grp_color = QgsCollapsibleGroupBox()
+        self._t(self.grp_color.setTitle, "Image adjustments")
         self.grp_color.setObjectName("topo_reglages_image")
         self.grp_color.setSaveCollapsedState(False)
         cv = QFormLayout(self.grp_color)
-        self.sl_bright = LabeledSlider(-100, 100, 0, 0, 1)
-        self.sl_sat = LabeledSlider(-100, 100, 0, 0, 1)
-        self.sl_contrast = LabeledSlider(-100, 100, 0, 0, 1)
-        self.sl_gamma = LabeledSlider(0.1, 10.0, 1.0, 2, 0.1, "", 0.01)
-        for text, w in (("Luminosité", self.sl_bright), ("Saturation", self.sl_sat),
-                        ("Contraste", self.sl_contrast), ("Gamma", self.sl_gamma)):
-            cv.addRow(text, w)
-        self.chk_invert = QCheckBox("inverser les couleurs")
+        self.sl_bright = self._slider(-100, 100, 0, 0, 1)
+        self.sl_sat = self._slider(-100, 100, 0, 0, 1)
+        self.sl_contrast = self._slider(-100, 100, 0, 0, 1)
+        self.sl_gamma = self._slider(0.1, 10.0, 1.0, 2, 0.1, "", 0.01)
+        for text, w in (("Brightness", self.sl_bright), ("Saturation", self.sl_sat),
+                        ("Contrast", self.sl_contrast), ("Gamma", self.sl_gamma)):
+            lbl = QLabel()
+            self._t(lbl.setText, text)
+            cv.addRow(lbl, w)
+        self.chk_invert = QCheckBox()
+        self._t(self.chk_invert.setText, "Invert colors")
         cv.addRow("", self.chk_invert)
         v.addWidget(self.grp_color)
         self.adv.setCollapsed(True)
         self.grp_color.setCollapsed(True)
 
-        # ---- sortie
-        self._label("Relief révélé", v)
+        # ---- output
+        self._label("Revealed relief", v)
         self.out = QgsFileWidget()
         self.out.setStorageMode(_storage_save())
         self.out.setFilter("GeoTIFF (*.tif *.tiff)")
-        self.out.setDialogTitle("Enregistrer le relief")
-        self.out.lineEdit().setPlaceholderText("[Enregistrer dans un fichier temporaire]")
+        self._t(self.out.setDialogTitle, "Save the relief")
+        self._t(self.out.lineEdit().setPlaceholderText, "[Save to a temporary file]")
         v.addWidget(self.out)
-        self.chk_open = QCheckBox("Ouvrir le fichier en sortie après l'exécution")
+        self.chk_open = QCheckBox()
+        self._t(self.chk_open.setText, "Open the output file after running")
         self.chk_open.setChecked(True)
         v.addWidget(self.chk_open)
         v.addStretch(1)
-        self.tabs.addTab(scroll, "Paramètres")
+        self.tabs.addTab(scroll, "")
 
-        # ---- onglet Journal
+        # ---- Log tab
         page_log = QWidget()
         lv = QVBoxLayout(page_log)
         lv.setContentsMargins(0, 0, 0, 0)
@@ -273,35 +324,50 @@ class ReliefDialog(QWidget):
         lv.addWidget(self.log, 1)
         tb = QHBoxLayout()
         tb.addStretch(1)
-        self.btn_log_save = _icon_button(["/mActionFileSave.svg"], "💾", "Enregistrer le journal dans un fichier")
-        self.btn_log_copy = _icon_button(["/mActionEditCopy.svg"], "⧉", "Copier le journal dans le presse-papiers")
-        self.btn_log_clear = _icon_button(["/console/iconClearConsole.svg", "/mActionDeleteSelected.svg"], "✖",
-                                          "Effacer le journal")
+        self.btn_log_save = _icon_button(["/mActionFileSave.svg"], "💾", "")
+        self.btn_log_copy = _icon_button(["/mActionEditCopy.svg"], "⧉", "")
+        self.btn_log_clear = _icon_button(["/console/iconClearConsole.svg", "/mActionDeleteSelected.svg"], "✖", "")
+        self._t(self.btn_log_save.setToolTip, "Save the log to a file")
+        self._t(self.btn_log_copy.setToolTip, "Copy the log to the clipboard")
+        self._t(self.btn_log_clear.setToolTip, "Clear the log")
         for b in (self.btn_log_save, self.btn_log_copy, self.btn_log_clear):
             b.setAutoRaise(True)
             tb.addWidget(b)
         lv.addLayout(tb)
-        self.tabs.addTab(page_log, "Journal")
+        self.tabs.addTab(page_log, "")
         self.btn_log_save.clicked.connect(self.save_log)
         self.btn_log_copy.clicked.connect(lambda: QgsApplication.clipboard().setText(self.log.toPlainText()))
         self.btn_log_clear.clicked.connect(self.log.clear)
 
-        # ---- progression + boutons
+        # ---- About tab
+        self.about = QTextBrowser()
+        self.about.setOpenExternalLinks(True)
+        self.tabs.addTab(self.about, "")
+        self.tabs.setTabText(0, tr("Settings"))
+        self.tabs.setTabText(1, tr("Log"))
+        self.tabs.setTabText(2, tr("About"))
+        self.about.setHtml(about_html(i18n.language()))
+
+        # ---- progress + buttons
         pr = QHBoxLayout()
         self.bar = QProgressBar()
         self.bar.setRange(0, 100)
-        self.btn_cancel = QPushButton("Annuler")
+        self.btn_cancel = QPushButton()
+        self._t(self.btn_cancel.setText, "Cancel")
         self.btn_cancel.setEnabled(False)
         pr.addWidget(self.bar, 1)
         pr.addWidget(self.btn_cancel)
         root.addLayout(pr)
 
         hb = QHBoxLayout()
-        self.btn_run = QPushButton("Exécuter")
+        self.btn_run = QPushButton()
+        self._t(self.btn_run.setText, "Run")
         self.btn_run.setDefault(True)
-        self.btn_close = QPushButton("Fermer")
-        self.btn_reset = QPushButton("Réinitialiser")
-        self.btn_reset.setToolTip("Remet tous les réglages à leurs valeurs par défaut")
+        self.btn_close = QPushButton()
+        self._t(self.btn_close.setText, "Close")
+        self.btn_reset = QPushButton()
+        self._t(self.btn_reset.setText, "Reset")
+        self._t(self.btn_reset.setToolTip, "Reset all settings to their default values")
         self.btn_reset.clicked.connect(self.reset_all)
         hb.addWidget(self.btn_reset)
         hb.addStretch(1)
@@ -316,7 +382,7 @@ class ReliefDialog(QWidget):
         self.cmb.currentIndexChanged.connect(self._on_source_changed)
         self.sl_detail.valueChanged.connect(self._on_level_changed)
         self.sl_color.valueChanged.connect(self._on_mode_changed)
-        # --- apercu en temps reel : tout changement de reglage relance le calcul
+        # --- live preview: any setting change triggers a recomputation
         self.chk_live.toggled.connect(self._live_sync)
         for sig in (self.sl_detail.valueChanged, self.sl_color.valueChanged, self.palette.changed,
                     self.sp_az.valueChanged, self.sp_alt.valueChanged, self.sp_spread.valueChanged,
@@ -335,13 +401,13 @@ class ReliefDialog(QWidget):
             self.cmb.setItemIcon(i, icon)
 
     def refresh_layers(self):
-        """Liste uniquement les rasters SRTM charges dans QGIS (+ fichiers choisis sur disque)."""
+        """Lists only the SRTM rasters loaded in QGIS (+ files picked from disk)."""
         entries = [self.cmb.itemData(i) for i in range(self.cmb.count()) if self.cmb.itemData(i)]
         disk = [d for d in entries if d["disk"]]
         current = self.current()
         self.cmb.blockSignals(True)
         self.cmb.clear()
-        self.cmb.addItem(PLACEHOLDER, None)   # le panneau s'ouvre sans couche preselectionnee
+        self.cmb.addItem(tr(PLACEHOLDER), None)   # the panel opens with no layer preselected
         sel = 0
         for lyr in QgsProject.instance().mapLayers().values():
             if not (isinstance(lyr, QgsRasterLayer) and lyr.providerType() == "gdal"):
@@ -353,8 +419,8 @@ class ReliefDialog(QWidget):
             self._add_item("%s [%s]" % (lyr.name(), crs) if crs else lyr.name(),
                            path, lyr.name(), False, QgsIconUtils.iconForLayer(lyr))
         for d in disk:
-            self._add_item(d["name"] + "  (disque)", d["path"], d["name"], True)
-        if current:   # on conserve la selection de l'utilisateur si elle existe encore
+            self._add_item("%s  %s" % (d["name"], tr("(disk)")), d["path"], d["name"], True)
+        if current:   # keep the user's selection if it still exists
             for i in range(1, self.cmb.count()):
                 if self.cmb.itemData(i)["path"] == current["path"]:
                     sel = i
@@ -364,20 +430,21 @@ class ReliefDialog(QWidget):
 
     def browse(self):
         path, _ = QFileDialog.getOpenFileName(
-            self, "Sélectionner un MNT SRTM", "",
-            "Rasters (*.tif *.tiff *.hgt *.img *.vrt *.asc);;Tous les fichiers (*)")
+            self, tr("Select an SRTM DEM"), "",
+            tr("Rasters (*.tif *.tiff *.hgt *.img *.vrt *.asc);;All files (*)"))
         if not path:
             return
         ok, why = detect.check_srtm(path)
         if not ok:
-            self.lbl_info.setText("⚠ « %s » n'est pas reconnu comme un MNT SRTM : %s." % (os.path.basename(path), why))
+            self.lbl_info.setText(tr("⚠ “%s” is not recognized as an SRTM DEM: %s.")
+                                  % (os.path.basename(path), tr(why)))
             return
         for i in range(1, self.cmb.count()):
             if os.path.normcase(self.cmb.itemData(i)["path"]) == os.path.normcase(path):
                 self.cmb.setCurrentIndex(i)
                 return
         name = os.path.splitext(os.path.basename(path))[0]
-        self._add_item(name + "  (disque)", path, name, True)
+        self._add_item("%s  %s" % (name, tr("(disk)")), path, name, True)
         self.cmb.setCurrentIndex(self.cmb.count() - 1)
 
     def current(self):
@@ -389,24 +456,23 @@ class ReliefDialog(QWidget):
         if d is None:
             self._last_path = None
             self.lbl_info.setText("" if self.cmb.count() > 1 else
-                                  "Aucun raster SRTM chargé dans QGIS : chargez-en un ou utilisez « … » "
-                                  "pour en sélectionner un sur le disque.")
-            self.preview.remove()   # couche deselectionnee : la couche virtuelle d'apercu est supprimee
+                                  tr("No SRTM raster loaded in QGIS: load one or use “…” to pick one from disk."))
+            self.preview.remove()   # layer deselected: the virtual preview layer is deleted
             return
         self.lbl_info.setText(detect.crs_label(d["path"]))
         if d["path"] != self._last_path:
-            # nouvelle couche : les reglages repartent des valeurs par defaut
+            # new layer: settings restart from their default values
             self._last_path = d["path"]
             self._reset_settings(d["path"])
             self._update_name()
             if self.isVisible():
-                self.preview.stop()   # on repart d'une couche d'apercu propre
+                self.preview.stop()   # start again from a clean preview layer
                 self._live_sync()
         else:
             self._update_name()
 
     def reset_all(self):
-        """Bouton « Réinitialiser » : tous les réglages reviennent aux valeurs par défaut (couche conservée)."""
+        """“Reset” button: every setting returns to its default value (layer kept)."""
         d = self.current()
         if d is not None:
             self._reset_settings(d["path"])
@@ -414,7 +480,7 @@ class ReliefDialog(QWidget):
             self._live_request()
 
     def _reset_settings(self, path):
-        """Reinitialise tous les reglages (curseurs, palette adaptee a la plage d'altitudes du MNT, sortie)."""
+        """Resets all settings (sliders, palette adapted to the DEM elevation range, output)."""
         for w in (self.sl_detail, self.sl_color, self.sl_bright, self.sl_sat, self.sl_contrast, self.sl_gamma,
                   self.sp_az, self.sp_alt, self.sp_spread, self.sp_z):
             w.reset()
@@ -431,7 +497,7 @@ class ReliefDialog(QWidget):
         except Exception:  # noqa: BLE001
             pass
 
-    # ------------------------------------------------------- apercu temps reel
+    # ------------------------------------------------------- live preview
     def _live_on(self):
         return self.chk_live.isChecked() and self.isVisible() and self.current() is not None
 
@@ -444,7 +510,6 @@ class ReliefDialog(QWidget):
 
     def _live_request(self, *_):
         if self._live_on():
-            d = self.current()
             self.preview.name = self.next_layer_name()
             self.preview.request()
 
@@ -453,11 +518,11 @@ class ReliefDialog(QWidget):
         self._live_sync()
 
     def hideEvent(self, event):  # noqa: N802
-        self.preview.stop()   # panneau masque / ferme : l'apercu est desactive
+        self.preview.stop()   # panel hidden / closed: the preview is deactivated
         super().hideEvent(event)
 
     def reject(self):
-        """Bouton Fermer : masque le panneau."""
+        """Close button: hides the panel."""
         if self.dock is not None:
             self.dock.hide()
         else:
@@ -472,7 +537,7 @@ class ReliefDialog(QWidget):
         self._update_name()
 
     def next_layer_name(self):
-        """Nom d'origine de la couche + « _shape0x » (x = prochain numero libre dans le projet)."""
+        """Original layer name + “_shape0x” (x = next free number in the project)."""
         d = self.current()
         if d is None:
             return "relief"
@@ -489,7 +554,7 @@ class ReliefDialog(QWidget):
     def _update_run_state(self):
         busy = self._task is not None
         has_layer = self.current() is not None
-        # sans couche selectionnee, tous les reglages sont inactifs
+        # without a selected layer, every setting is disabled
         for w in (self.chk_live, self.sl_color, self.sl_detail, self.box_palette, self.grp_color, self.adv,
                   self.out, self.chk_open, self.btn_reset):
             w.setEnabled(has_layer)
@@ -497,7 +562,7 @@ class ReliefDialog(QWidget):
         self.btn_run.setEnabled(has_layer and not busy)
         self.btn_cancel.setEnabled(busy)
 
-    # ------------------------------------------------------------ parametres
+    # ------------------------------------------------------------ parameters
     def build_params(self):
         p = core.params_for_detail(self.sl_detail.value() / 100.0)
         p.azimuth = self.sp_az.value()
@@ -532,21 +597,21 @@ class ReliefDialog(QWidget):
 
         p = self.build_params()
         name = self.next_layer_name()
-        self.chk_live.setChecked(False)   # le calcul complet remplace la couche d'aperçu
+        self.chk_live.setChecked(False)   # the full computation replaces the preview layer
         self.bar.setValue(0)
         self.log.clear()
-        self._log("Algorithme TopoShape : Révéler le relief")
-        self._log("Entrée : %s" % d["path"])
-        self._log("Niveau de détail : %d %% — part de la couleur : %d %%" % (
+        self._log(tr("TopoShape algorithm: reveal relief"))
+        self._log(tr("Input: %s") % d["path"])
+        self._log(tr("Detail level: %d %% — color share: %d %%") % (
             round(self.sl_detail.value()), round(self.sl_color.value())))
         skip = ("band", "tile_size") if p.mode == "couleur" else (
             "band", "tile_size", "mode", "color_mix", "palette", "relief_gain", "tint", "hypso", "zmin", "zmax",
             "palette_stops")
         skip = skip + ("palette", "zmin", "zmax", "palette_stops")
-        self._log("Paramètres : %s" % ", ".join("%s=%s" % (k, v) for k, v in dataclasses.asdict(p).items()
-                                                 if k not in skip))
-        self._log("Sortie : %s" % (self.output_path() or "[fichier temporaire]"))
-        self._log("Exécution en cours…")
+        self._log(tr("Parameters: %s") % ", ".join("%s=%s" % (k, v) for k, v in dataclasses.asdict(p).items()
+                                                    if k not in skip))
+        self._log(tr("Output: %s") % (self.output_path() or tr("[temporary file]")))
+        self._log(tr("Running…"))
         self.tabs.setCurrentIndex(1)
         self._t0 = time.time()
         self._task = start_relief_task(
@@ -555,24 +620,24 @@ class ReliefDialog(QWidget):
         self._update_run_state()
 
     def export_legend(self):
-        """Exporte la legende d'altitude (barre de couleurs + graduation) en image."""
+        """Exports the elevation legend (color bar + graduation) as an image."""
         from .legend import render_legend_image
 
         d = self.current()
-        default = "%s_legende.png" % (d["name"] if d else "relief")
-        path, _ = QFileDialog.getSaveFileName(self, "Exporter la légende", default, "PNG (*.png);;JPEG (*.jpg *.jpeg)")
+        default = "%s_%s.png" % (d["name"] if d else "relief", tr("legend"))
+        path, _ = QFileDialog.getSaveFileName(self, tr("Export the legend"), default, "PNG (*.png);;JPEG (*.jpg *.jpeg)")
         if not path:
             return
         if not path.lower().endswith((".png", ".jpg", ".jpeg")):
             path += ".png"
-        img = render_legend_image(self.palette.stops(), core.ReliefParams().hypso)
+        img = render_legend_image(self.palette.stops(), core.ReliefParams().hypso, title=tr("Elevation (m)"))
         if img.save(path):
-            self.iface.messageBar().pushMessage("TopoShape", "Légende exportée : %s" % path, duration=6)
+            self.iface.messageBar().pushMessage("TopoShape", tr("Legend exported: %s") % path, duration=6)
         else:
-            self.iface.messageBar().pushMessage("TopoShape", "Échec de l'export de la légende.", level=_msg_level("Warning"))
+            self.iface.messageBar().pushMessage("TopoShape", tr("Legend export failed."), level=_msg_level("Warning"))
 
     def save_log(self):
-        path, _ = QFileDialog.getSaveFileName(self, "Enregistrer le journal", "journal_topo.txt", "Texte (*.txt)")
+        path, _ = QFileDialog.getSaveFileName(self, tr("Save the log"), "toposhape_log.txt", tr("Text (*.txt)"))
         if path:
             with open(path, "w", encoding="utf8") as f:
                 f.write(self.log.toPlainText())

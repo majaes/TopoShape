@@ -15,7 +15,8 @@ try:  # Qt6 : QAction est dans QtGui ; Qt5 : dans QtWidgets
 except ImportError:  # pragma: no cover
     from qgis.PyQt.QtWidgets import QAction
 
-from . import tempclean
+from . import i18n, tempclean
+from .i18n import tr
 from .algorithm import ReliefRevealAlgorithm
 
 HERE = os.path.dirname(__file__)
@@ -38,7 +39,7 @@ class TopoShapeProvider(QgsProcessingProvider):
         return "TopoShape"
 
     def longName(self):
-        return "TopoShape - Révéler le relief"
+        return tr("TopoShape - Reveal relief")
 
     def icon(self):
         return QIcon(ICON)
@@ -65,7 +66,8 @@ class TopoShapePlugin:
         QgsApplication.instance().aboutToQuit.connect(self._clean_temp)
 
         self.action = QAction(QIcon(ICON), "TopoShape", self.iface.mainWindow())
-        self.action.setToolTip("TopoShape - Révéler le relief")
+        self.action.setToolTip(tr("TopoShape - Reveal relief"))
+        i18n.add_listener(self._retranslate)
         self.action.setCheckable(True)
         self.action.toggled.connect(self.toggle)
         self.toolbar = self.iface.addToolBar("TopoShape")
@@ -76,6 +78,7 @@ class TopoShapePlugin:
         self.iface.rasterMenu().addAction(self.action)
 
     def unload(self):
+        i18n.remove_listener(self._retranslate)
         if self.action is not None:
             self.iface.pluginMenu().removeAction(self.action)
             self.iface.rasterMenu().removeAction(self.action)
@@ -83,6 +86,7 @@ class TopoShapePlugin:
             self.toolbar.deleteLater()
             self.toolbar = None
             if self.dialog is not None:
+                i18n.remove_listener(self.dialog.retranslate)
                 self.dialog.preview.remove()
             if self.dock is not None:
                 self.iface.removeDockWidget(self.dock)
@@ -99,6 +103,13 @@ class TopoShapePlugin:
             pass
         self._clean_temp()
 
+    def _retranslate(self):
+        """Changement de langue : infobulle de l'action et titre du panneau."""
+        if self.action is not None:
+            self.action.setToolTip(tr("TopoShape - Reveal relief"))
+        if self.dock is not None:
+            self.dock.setWindowTitle(tr("TopoShape - Reveal relief"))
+
     def _clean_temp(self):
         """Retire du projet les couches temporaires du plugin puis supprime le dossier temporaire."""
         try:
@@ -112,7 +123,7 @@ class TopoShapePlugin:
             from .dialog import ReliefDialog
 
             self.dialog = ReliefDialog(self.iface)
-            self.dock = QgsDockWidget("TopoShape - Révéler le relief", self.iface.mainWindow())
+            self.dock = QgsDockWidget(tr("TopoShape - Reveal relief"), self.iface.mainWindow())
             self.dock.setObjectName("TopoShapeDock")
             self.dock.setWindowIcon(QIcon(ICON))
             self.dock.setWidget(self.dialog)

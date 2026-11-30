@@ -1,0 +1,28 @@
+# Changelog
+
+All notable changes to TopoShape are documented here. The format follows
+[Keep a Changelog](https://keepachangelog.com/) and the project uses [semantic versioning](https://semver.org/).
+
+## [0.9.0] - 2026-11-30
+
+First public release.
+
+### Added
+- Docked panel (right side of the QGIS window) with a **live preview** computed on the visible map area, refreshed on
+  every setting change, pan and zoom.
+- Detection of SRTM rasters (the layer list only offers elevation rasters) with selection from the project or from disk.
+- **Relief detail level** slider (0-100 %) and **rendering mode** slider blending gray relief into elevation colors.
+- Fully configurable **elevation palette**: color ramp button + value/color table, import/export as QGIS-style text
+  files (`.txt`).
+- **Image adjustments**: brightness, saturation, contrast, gamma, invert colors.
+- **Relief definition** group: Z factor, light azimuth / altitude / spread.
+- **Elevation legend** attached to color layers (Layers panel and print layouts) and export of the legend as an image.
+- Temporary output layers (the default) recognized by QGIS as temporary; the temporary folder is cleaned on QGIS exit,
+  on plugin deactivation and at startup.
+- **Bilingual interface** (English by default, French) with a language toggle, and an **About** tab.
+- Background computation (cancellable), tile-by-tile processing for very large rasters, DEMs in degrees (WGS84)
+  handled automatically.
+- Hidden Processing algorithm `toposhape:revealrelief` for scripting (`processing.run`).
+- Compatible with QGIS 3.44+ (Qt5) and QGIS 4.x (Qt6).
+
+[0.9.0]: https://github.com/majaes/TopoShape/releases/tag/v0.9.0

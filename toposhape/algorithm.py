@@ -58,7 +58,7 @@ def _parse_stops(text):
     try:
         stops = [(float(a), tuple(float(c) for c in rgb[:3])) for a, rgb in json.loads(text)]
     except (ValueError, TypeError):
-        raise QgsProcessingException("Palette personnalisée invalide (JSON attendu).")
+        raise QgsProcessingException("Invalid custom palette (JSON expected).")
     return stops if len(stops) >= 2 else None
 
 
@@ -123,13 +123,13 @@ class ReliefRevealAlgorithm(QgsProcessingAlgorithm):
         return "revealrelief"
 
     def displayName(self):
-        return "Révéler le relief"
+        return "Reveal relief"
 
     def icon(self):
         return QIcon(os.path.join(os.path.dirname(__file__), "icon.svg"))
 
     def flags(self):
-        # Reste utilisable (menu « Avancé », processing.run, scripts) mais masqué dans la boîte à outils.
+        # Reste utilisable (processing.run, scripts) mais masqué dans la boîte à outils.
         try:
             hide = Qgis.ProcessingAlgorithmFlag.HideFromToolbox
         except AttributeError:
@@ -144,24 +144,24 @@ class ReliefRevealAlgorithm(QgsProcessingAlgorithm):
 
     def shortHelpString(self):
         return (
-            "Transforme un MNT (SRTM ou autre) en image de relief détaillée.\n\n"
-            "Le résultat combine un ombrage multidirectionnel (lumière principale + "
-            "dispersion angulaire) et un relief local normalisé qui fait ressortir "
-            "talwegs, crêtes, méandres et rebords, même en zone plate.\n\n"
-            "• Azimut / altitude : direction et hauteur du soleil.\n"
-            "• Dispersion : ouverture angulaire de l'éclairage (0 = ombrage classique).\n"
-            "• Part du relief local : 0 = ombrage seul, 1 = relief local seul.\n"
-            "• Rayon du détail : taille (pixels) séparant micro-formes et relief régional.\n"
-            "• Lissage : atténue le bruit SRTM avant calcul.\n"
-            "• Mode couleur : palette d'altitude multipliée par le relief, avec teinte chaude "
-            "(versants éclairés) et froide (versants à l'ombre).\n\n"
-            "Sortie : GeoTIFF 8 bits (1-255, 0 = pas de donnée) ou RGBA en mode couleur. Les MNT en degrés "
-            "(WGS84) sont gérés automatiquement ; traitement par tuiles, adapté aux très grands rasters."
+            "Turns a DEM (SRTM or other) into a detailed relief image.\n\n"
+            "The result combines a multidirectional hillshade (main light + angular spread) with a "
+            "locally normalized relief that brings out valleys, ridges, meanders and escarpments, even on "
+            "flat terrain.\n\n"
+            "- Azimuth / altitude: direction and height of the sun.\n"
+            "- Spread: angular opening of the lighting (0 = classic hillshade).\n"
+            "- Local relief share: 0 = hillshade only, 1 = local relief only.\n"
+            "- Detail radius: size (pixels) separating micro-forms from regional relief.\n"
+            "- Smoothing: reduces SRTM noise before computing.\n"
+            "- Color mode: elevation palette multiplied by the relief, with warm (lit slopes) and cool "
+            "(shaded slopes) tints.\n\n"
+            "Output: 8-bit GeoTIFF (1-255, 0 = no data), or RGBA in color mode. DEMs in degrees (WGS84) are "
+            "handled automatically; tiled processing suits very large rasters."
         )
 
     def initAlgorithm(self, config=None):
-        self.addParameter(QgsProcessingParameterRasterLayer(self.INPUT, "MNT (SRTM)"))
-        self.addParameter(QgsProcessingParameterBand(self.BAND, "Bande", 1, self.INPUT))
+        self.addParameter(QgsProcessingParameterRasterLayer(self.INPUT, "DEM (SRTM)"))
+        self.addParameter(QgsProcessingParameterBand(self.BAND, "Band", 1, self.INPUT))
 
         def num(key, label, default, lo, hi, kind="Double", advanced=False):
             p = QgsProcessingParameterNumber(key, label, _number_type(kind), default, False, lo, hi)
@@ -169,34 +169,34 @@ class ReliefRevealAlgorithm(QgsProcessingAlgorithm):
                 p.setFlags(p.flags() | _advanced_flag())
             self.addParameter(p)
 
-        num(self.AZIMUTH, "Azimut du soleil (°)", 315.0, 0.0, 360.0)
-        num(self.ALTITUDE, "Altitude du soleil (°)", 40.0, 5.0, 85.0)
-        num(self.SPREAD, "Dispersion de l'éclairage (°)", 90.0, 0.0, 180.0)
-        num(self.LOCAL_MIX, "Part du relief local (0-1)", 0.45, 0.0, 1.0)
-        num(self.DETAIL_RADIUS, "Rayon du détail (pixels)", 6.0, 1.0, 50.0)
-        num(self.ZFACTOR, "Exagération verticale", 1.0, 0.1, 50.0, advanced=True)
-        num(self.SMOOTH, "Lissage préalable (pixels, 0 = aucun)", 0.0, 0.0, 10.0, advanced=True)
-        num(self.CONTRAST, "Contraste", 1.15, 0.3, 4.0, advanced=True)
+        num(self.AZIMUTH, "Sun azimuth (°)", 315.0, 0.0, 360.0)
+        num(self.ALTITUDE, "Sun altitude (°)", 40.0, 5.0, 85.0)
+        num(self.SPREAD, "Light spread (°)", 90.0, 0.0, 180.0)
+        num(self.LOCAL_MIX, "Local relief share (0-1)", 0.45, 0.0, 1.0)
+        num(self.DETAIL_RADIUS, "Detail radius (pixels)", 6.0, 1.0, 50.0)
+        num(self.ZFACTOR, "Vertical exaggeration", 1.0, 0.1, 50.0, advanced=True)
+        num(self.SMOOTH, "Pre-smoothing (pixels, 0 = none)", 0.0, 0.0, 10.0, advanced=True)
+        num(self.CONTRAST, "Relief contrast", 1.15, 0.3, 4.0, advanced=True)
         self.addParameter(QgsProcessingParameterEnum(
-            self.MODE, "Mode de rendu", ["Relief (niveaux de gris)", "Couleur (RGB)"], False, 0))
+            self.MODE, "Rendering mode", ["Relief (grayscale)", "Color (RGB)"], False, 0))
         self.addParameter(QgsProcessingParameterEnum(
-            self.PALETTE, "Palette de couleurs (mode couleur)",
+            self.PALETTE, "Color palette (color mode)",
             [v[0] for v in core.PALETTES.values()], False, 0))
-        num(self.BRIGHTNESS, "Luminosité (-100 à 100)", 0.0, -100.0, 100.0)
-        num(self.IMG_CONTRAST, "Contraste de l'image (-100 à 100)", 0.0, -100.0, 100.0)
-        num(self.SATURATION, "Saturation (-100 à 100, mode couleur)", 0.0, -100.0, 100.0)
+        num(self.BRIGHTNESS, "Brightness (-100 to 100)", 0.0, -100.0, 100.0)
+        num(self.IMG_CONTRAST, "Image contrast (-100 to 100)", 0.0, -100.0, 100.0)
+        num(self.SATURATION, "Saturation (-100 to 100, color mode)", 0.0, -100.0, 100.0)
         num(self.GAMMA, "Gamma", 1.0, 0.1, 10.0)
-        self.addParameter(QgsProcessingParameterBoolean(self.INVERT, "Inverser les couleurs", False))
+        self.addParameter(QgsProcessingParameterBoolean(self.INVERT, "Invert colors", False))
         stops = QgsProcessingParameterString(
-            self.PALETTE_STOPS, "Palette personnalisée (JSON [[altitude_m, [r, v, b]], ...], 0-1 ; mode couleur)",
+            self.PALETTE_STOPS, "Custom palette (JSON [[elevation_m, [r, g, b]], ...], 0-1; color mode)",
             "", False, True)
         stops.setFlags(stops.flags() | _advanced_flag())
         self.addParameter(stops)
-        num(self.COLOR_MIX, "Part de la couleur (mode couleur, 0 = gris, 1 = couleur pleine)", 1.0, 0.0, 1.0)
-        num(self.RELIEF_GAIN, "Intensité du relief (mode couleur)", 0.8, 0.0, 2.0)
-        num(self.TINT, "Teinte chaude / froide (mode couleur)", 0.6, 0.0, 1.0)
-        num(self.HYPSO, "Intensité de la couleur d'altitude (mode couleur)", 0.85, 0.0, 1.0)
-        self.addParameter(QgsProcessingParameterRasterDestination(self.OUTPUT, "Relief révélé"))
+        num(self.COLOR_MIX, "Color share (color mode, 0 = gray, 1 = full color)", 1.0, 0.0, 1.0)
+        num(self.RELIEF_GAIN, "Relief intensity (color mode)", 0.8, 0.0, 2.0)
+        num(self.TINT, "Warm / cool tint (color mode)", 0.6, 0.0, 1.0)
+        num(self.HYPSO, "Elevation color intensity (color mode)", 0.85, 0.0, 1.0)
+        self.addParameter(QgsProcessingParameterRasterDestination(self.OUTPUT, "Revealed relief"))
 
     def processAlgorithm(self, parameters, context, feedback):
         global _styler_keepalive
@@ -229,11 +229,11 @@ class ReliefRevealAlgorithm(QgsProcessingAlgorithm):
             tint=self.parameterAsDouble(parameters, self.TINT, context),
             hypso=self.parameterAsDouble(parameters, self.HYPSO, context),
         )
-        feedback.pushInfo("Source : %s" % src)
+        feedback.pushInfo("Source: %s" % src)
         try:
             ok = core.run(src, out, p, feedback)
         except Exception as e:  # erreur GDAL / memoire
-            raise QgsProcessingException("Échec du calcul du relief : %s" % e)
+            raise QgsProcessingException("Relief computation failed: %s" % e)
         if not ok:
             return {}
 

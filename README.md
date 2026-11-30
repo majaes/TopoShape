@@ -38,6 +38,8 @@ ou **Extensions ▸ TopoShape**.
 3. **Sortie** : fichier GeoTIFF optionnel (case « Ouvrir le fichier en sortie » pour l'ajouter au projet), onglet **Journal**, menu **Avancé** (copie de la commande Python), **Paramètres avancés** repliables (éclairage, facteur Z, lissage). Sans chemin, une couche temporaire est créée et ajoutée
    au projet ; le nom de la couche est modifiable.
 
+**Aperçu en temps réel** : la case « Aperçu en temps réel » (cochée par défaut) crée une couche « … (aperçu) » calculée sur la zone visible de la carte. Elle se met à jour à chaque déplacement des curseurs, changement de niveau, de mode ou de palette, et à chaque zoom ou déplacement de la carte. « Exécuter » calcule l'image complète (l'aperçu est alors retiré).
+
 Le calcul tourne en arrière-plan (progression et annulation dans la barre de tâches de QGIS).
 Sortie : GeoTIFF 8 bits (valeurs 1–255, 0 = pas de donnée).
 

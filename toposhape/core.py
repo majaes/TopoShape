@@ -16,6 +16,7 @@ et on traite le raster par tuiles avec recouvrement pour supporter de tres
 grandes images (ex. 9658 x 13857 pixels) sans saturer la memoire.
 """
 
+import dataclasses
 import math
 from dataclasses import dataclass
 
@@ -238,6 +239,45 @@ def _pixel_sizes(ds):
     return gt, False, rx * unit, ry * unit, unit
 
 
+def _spacing(geographic, gt, rx_m, ry_m, first_row, h, scale=1.0):
+    """Taille de pixel (dx, dy) en metres ; dx est un tableau (h, 1) en coordonnees geographiques.
+    first_row : indice (fractionnaire possible) de la premiere ligne du tableau dans le raster."""
+    if geographic:
+        rows = first_row + np.arange(h) * scale
+        lat = gt[3] + (rows + 0.5) * gt[5]
+        dy = ry_m * DEG_M_LAT * scale
+        dx = (rx_m * DEG_M_LON * scale * np.cos(np.radians(lat))).clip(min=1.0)
+        return dx.reshape(-1, 1).astype(np.float32), dy
+    return rx_m * scale, ry_m * scale
+
+
+def _bands(res, arr, valid, m, rows, cols, p, zmin, zmax):
+    """Convertit le resultat d'une tuile en bandes uint8 (1 en gris, 4 RGBA en couleur)."""
+    core_g = res[m:m + rows, m:m + cols]
+    cv = valid[m:m + rows, m:m + cols]
+    if p.mode == "couleur":
+        zc = arr[m:m + rows, m:m + cols]
+        rgb = colorize(core_g, np.where(cv, zc, zmin), p, zmin, zmax)
+        out = []
+        for b in range(3):
+            ch = np.rint(rgb[..., b] * 255.0).astype(np.uint8)
+            ch[~cv] = 0
+            out.append(ch)
+        out.append(np.where(cv, 255, 0).astype(np.uint8))
+        return out
+    byte = np.clip(np.rint(1.0 + core_g * 254.0), 1, 255).astype(np.uint8)
+    byte[~cv] = 0
+    return [byte]
+
+
+def _valid_mask(arr, nodata):
+    valid = np.isfinite(arr)
+    if nodata is not None:
+        valid &= arr != np.float32(nodata)
+    # Les extrema aberrants SRTM (voids non declares) sont consideres invalides.
+    return valid & (arr > -500.0) & (arr < 9000.0)
+
+
 def run(src_path, dst_path, params=None, feedback=None):
     p = params or ReliefParams()
     src = gdal.Open(src_path)
@@ -247,6 +287,7 @@ def run(src_path, dst_path, params=None, feedback=None):
     gt, geographic, rx_m, ry_m, _ = _pixel_sizes(src)
 
     color = p.mode == "couleur"
+    zmin = zmax = None
     if color:
         zmin, zmax = p.zmin, p.zmax
         if zmin is None or zmax is None:
@@ -259,9 +300,8 @@ def run(src_path, dst_path, params=None, feedback=None):
     dst = drv.Create(dst_path, W, H, 4 if color else 1, gdal.GDT_Byte, options=opts)
     dst.SetGeoTransform(gt)
     dst.SetProjection(src.GetProjection())
-    ob = dst.GetRasterBand(1)
     if not color:
-        ob.SetNoDataValue(0)
+        dst.GetRasterBand(1).SetNoDataValue(0)
 
     m = margin_for(p)
     ts = max(256, int(p.tile_size))
@@ -279,11 +319,7 @@ def run(src_path, dst_path, params=None, feedback=None):
             rx0, ry0 = max(0, x0 - m), max(0, y0 - m)
             rx1, ry1 = min(W, x1 + m), min(H, y1 + m)
             arr = band.ReadAsArray(rx0, ry0, rx1 - rx0, ry1 - ry0).astype(np.float32)
-            valid = np.isfinite(arr)
-            if nodata is not None:
-                valid &= arr != np.float32(nodata)
-            # Les extrema aberrants SRTM (voids non declares) sont consideres invalides.
-            valid &= (arr > -500.0) & (arr < 9000.0)
+            valid = _valid_mask(arr, nodata)
 
             # recouvrement manquant aux bords du raster : replication
             pl, pt = m - (x0 - rx0), m - (y0 - ry0)
@@ -292,45 +328,115 @@ def run(src_path, dst_path, params=None, feedback=None):
                 arr = np.pad(arr, ((pt, pb), (pl, pr)), mode="edge")
                 valid = np.pad(valid, ((pt, pb), (pl, pr)), mode="edge")
 
-            if not valid[m:-m or None, m:-m or None].any():
+            rows, cols = y1 - y0, x1 - x0
+            if not valid[m:m + rows, m:m + cols].any():
                 for b in range(1, dst.RasterCount + 1):
-                    dst.GetRasterBand(b).WriteArray(np.zeros((y1 - y0, x1 - x0), np.uint8), x0, y0)
-                done += 1
-                if feedback is not None:
-                    feedback.setProgress(100.0 * done / total)
-                continue
-
-            h = arr.shape[0]
-            if geographic:
-                rows = ry0 - pt + np.arange(h)
-                lat = gt[3] + (rows + 0.5) * gt[5]
-                dy = ry_m * DEG_M_LAT
-                dx = (rx_m * DEG_M_LON * np.cos(np.radians(lat))).clip(min=1.0)
-                dx = dx.reshape(-1, 1).astype(np.float32)
+                    dst.GetRasterBand(b).WriteArray(np.zeros((rows, cols), np.uint8), x0, y0)
             else:
-                dx, dy = rx_m, ry_m
-
-            res = reveal_tile(arr, valid, dx, dy, p)
-            core = res[m:m + (y1 - y0), m:m + (x1 - x0)]
-            cv = valid[m:m + (y1 - y0), m:m + (x1 - x0)]
-            if color:
-                zc = arr[m:m + (y1 - y0), m:m + (x1 - x0)]
-                rgb = colorize(core, np.where(cv, zc, zmin), p, zmin, zmax)
-                for b in range(3):
-                    ch = np.rint(rgb[..., b] * 255.0).astype(np.uint8)
-                    ch[~cv] = 0
-                    dst.GetRasterBand(b + 1).WriteArray(ch, x0, y0)
-                dst.GetRasterBand(4).WriteArray(np.where(cv, 255, 0).astype(np.uint8), x0, y0)
-            else:
-                byte = np.clip(np.rint(1.0 + core * 254.0), 1, 255).astype(np.uint8)
-                byte[~cv] = 0
-                ob.WriteArray(byte, x0, y0)
+                dx, dy = _spacing(geographic, gt, rx_m, ry_m, ry0 - pt, arr.shape[0])
+                res = reveal_tile(arr, valid, dx, dy, p)
+                for i, ch in enumerate(_bands(res, arr, valid, m, rows, cols, p, zmin, zmax)):
+                    dst.GetRasterBand(i + 1).WriteArray(ch, x0, y0)
 
             done += 1
             if feedback is not None:
                 feedback.setProgress(100.0 * done / total)
 
-    ob.FlushCache()
     dst.FlushCache()
     dst = None
+    return True
+
+
+def source_info(src_path):
+    """(geotransform, WKT, largeur, hauteur) d'un raster."""
+    ds = gdal.Open(src_path)
+    return ds.GetGeoTransform(), ds.GetProjection(), ds.RasterXSize, ds.RasterYSize
+
+
+def _frame(arr, valid, cx0, cy0, cw, ch, m):
+    """Recadre/complete (replication) pour que le coeur (cx0, cy0, cw, ch) commence en (m, m)
+    avec une marge m de chaque cote."""
+    if cx0 > m:
+        arr, valid, cx0 = arr[:, cx0 - m:], valid[:, cx0 - m:], m
+    if cy0 > m:
+        arr, valid, cy0 = arr[cy0 - m:, :], valid[cy0 - m:, :], m
+    pl, pt = m - cx0, m - cy0
+    pr = max(0, m - (arr.shape[1] - cx0 - cw))
+    pb = max(0, m - (arr.shape[0] - cy0 - ch))
+    if pl or pt or pr or pb:
+        arr = np.pad(arr, ((pt, pb), (pl, pr)), mode="edge")
+        valid = np.pad(valid, ((pt, pb), (pl, pr)), mode="edge")
+    return arr, valid
+
+
+def render_window(src_path, dst_path, params, win, max_px=600000, zrange=None):
+    """Apercu rapide : calcule le relief pour la fenetre win=(x0, y0, w, h) en pixels source.
+    Si la fenetre depasse max_px pixels, elle est sous-echantillonnee (rayon et lissage adaptes).
+    Retourne True si un fichier a ete ecrit."""
+    src = gdal.Open(src_path)
+    band = src.GetRasterBand(int(params.band))
+    nodata = band.GetNoDataValue()
+    W, H = src.RasterXSize, src.RasterYSize
+    gt, geographic, rx_m, ry_m, _ = _pixel_sizes(src)
+    x0, y0, w, h = [int(v) for v in win]
+    x1, y1 = min(W, x0 + w), min(H, y0 + h)
+    x0, y0 = max(0, x0), max(0, y0)
+    w, h = x1 - x0, y1 - y0
+    if w < 2 or h < 2:
+        return False
+
+    f = max(1.0, math.sqrt(w * h / float(max_px)))
+    p = params
+    if f > 1.0:
+        p = dataclasses.replace(params, detail_radius=max(1.0, params.detail_radius / f),
+                                smooth=params.smooth / f)
+    color = p.mode == "couleur"
+    zmin = zmax = None
+    if color:
+        zmin, zmax = p.zmin, p.zmax
+        if zmin is None or zmax is None:
+            zmin, zmax = zrange if zrange else auto_z_range(band, W, H, nodata)
+
+    m = margin_for(p)
+    mpx = int(math.ceil(m * f))
+    ex0, ey0 = max(0, x0 - mpx), max(0, y0 - mpx)
+    ex1, ey1 = min(W, x1 + mpx), min(H, y1 + mpx)
+    ew, eh = ex1 - ex0, ey1 - ey0
+    if f > 1.0:
+        bw, bh = max(2, int(round(ew / f))), max(2, int(round(eh / f)))
+        try:
+            arr = band.ReadAsArray(ex0, ey0, ew, eh, buf_xsize=bw, buf_ysize=bh,
+                                   resample_alg=gdal.GRIORA_Average)
+        except TypeError:
+            arr = band.ReadAsArray(ex0, ey0, ew, eh, buf_xsize=bw, buf_ysize=bh)
+    else:
+        arr = band.ReadAsArray(ex0, ey0, ew, eh)
+        bw, bh = ew, eh
+    arr = arr.astype(np.float32)
+    valid = _valid_mask(arr, nodata)
+    fx, fy = ew / float(bw), eh / float(bh)
+
+    cx0, cy0 = int(round((x0 - ex0) / fx)), int(round((y0 - ey0) / fy))
+    cw, ch = max(1, int(round(w / fx))), max(1, int(round(h / fy)))
+    cw, ch = min(cw, bw - cx0), min(ch, bh - cy0)
+    arr, valid = _frame(arr, valid, cx0, cy0, cw, ch, m)
+
+    first_row = ey0 + cy0 * fy - m * fy
+    dx, dy = _spacing(geographic, gt, rx_m, ry_m, first_row, arr.shape[0], fy)
+    if not geographic:
+        dx, dy = rx_m * fx, ry_m * fy
+    res = reveal_tile(arr, valid, dx, dy, p)
+    bands = _bands(res, arr, valid, m, ch, cw, p, zmin, zmax)
+
+    opts = ["COMPRESS=NONE"] + (["PHOTOMETRIC=RGB", "ALPHA=YES"] if color else [])
+    out = gdal.GetDriverByName("GTiff").Create(dst_path, cw, ch, len(bands), gdal.GDT_Byte, options=opts)
+    out.SetGeoTransform((gt[0] + (ex0 + cx0 * fx) * gt[1], gt[1] * fx, 0.0,
+                         gt[3] + (ey0 + cy0 * fy) * gt[5], 0.0, gt[5] * fy))
+    out.SetProjection(src.GetProjection())
+    if not color:
+        out.GetRasterBand(1).SetNoDataValue(0)
+    for i, b in enumerate(bands):
+        out.GetRasterBand(i + 1).WriteArray(b)
+    out.FlushCache()
+    out = None
     return True

@@ -18,6 +18,7 @@ from qgis.PyQt.QtWidgets import (
 )
 
 from . import core, detect
+from .preview import LivePreview
 
 TOOLTIP_ROLE = 3  # Qt.ToolTipRole (meme valeur en Qt5 et Qt6)
 HELP_URL = "https://github.com/majaes/TopoShape#readme"
@@ -143,6 +144,7 @@ class ReliefDialog(QDialog):
         self.setWindowTitle("TopoShape - Révéler le relief")
         self.setWindowIcon(QIcon(ICON))
         self.setMinimumSize(640, 560)
+        self.preview = LivePreview(iface, self)
         self._build()
         self.refresh_layers()
 
@@ -185,6 +187,12 @@ class ReliefDialog(QDialog):
         self.lbl_level.setWordWrap(True)
         self.lbl_level.setEnabled(False)
         v.addWidget(self.lbl_level)
+
+        self.chk_live = QCheckBox("Aperçu en temps réel (zone visible de la carte)")
+        self.chk_live.setToolTip("Recalcule automatiquement la couche d'aperçu à chaque changement de réglage "
+                                 "et à chaque déplacement ou zoom de la carte. « Exécuter » calcule l'image complète.")
+        self.chk_live.setChecked(True)
+        v.addWidget(self.chk_live)
 
         self._label("Mode de rendu", v)
         self.cmb_mode = QComboBox()
@@ -293,6 +301,15 @@ class ReliefDialog(QDialog):
         self.cmb.currentIndexChanged.connect(self._on_source_changed)
         self.cmb_level.currentIndexChanged.connect(self._on_level_changed)
         self.cmb_mode.currentIndexChanged.connect(self._on_mode_changed)
+        # --- apercu en temps reel : tout changement de reglage relance le calcul
+        self.chk_live.toggled.connect(self._live_sync)
+        for sig in (self.cmb_level.currentIndexChanged, self.cmb_mode.currentIndexChanged,
+                    self.cmb_pal.currentIndexChanged, self.chk_zauto.toggled,
+                    self.sp_az.valueChanged, self.sp_alt.valueChanged, self.sp_spread.valueChanged,
+                    self.sp_z.valueChanged, self.sp_smooth.valueChanged, self.sp_gain.valueChanged,
+                    self.sp_tint.valueChanged, self.sp_hypso.valueChanged,
+                    self.sp_zmin.valueChanged, self.sp_zmax.valueChanged):
+            sig.connect(self._live_request)
         self.chk_zauto.toggled.connect(self._on_mode_changed)
         self._on_level_changed()
         self._on_mode_changed()
@@ -369,6 +386,32 @@ class ReliefDialog(QDialog):
         extra = " — %d raster(s) non SRTM ignoré(s)" % self._skipped if self._skipped else ""
         self.lbl_info.setText(detect.crs_label(d["path"]) + extra)
         self._update_name()
+        if self.isVisible():
+            self.preview.stop()   # change de MNT : on repart d'une couche d'apercu propre
+            self._live_sync()
+
+    # ------------------------------------------------------- apercu temps reel
+    def _live_on(self):
+        return self.chk_live.isChecked() and self.isVisible() and self.current() is not None
+
+    def _live_sync(self, *_):
+        if self._live_on():
+            d = self.current()
+            self.preview.start(d["path"], self.txt_name.text().strip() or d["name"])
+        else:
+            self.preview.stop()
+
+    def _live_request(self, *_):
+        if self._live_on():
+            self.preview.request()
+
+    def showEvent(self, event):  # noqa: N802
+        super().showEvent(event)
+        self._live_sync()
+
+    def done(self, result):
+        self.preview.stop()
+        super().done(result)
 
     def _on_level_changed(self):
         level = self.cmb_level.currentData()
@@ -473,6 +516,7 @@ class ReliefDialog(QDialog):
 
         p = self.build_params()
         name = self.txt_name.text().strip() or "relief"
+        self.chk_live.setChecked(False)   # le calcul complet remplace la couche d'aperçu
         self.bar.setValue(0)
         self.log.clear()
         self._log("Algorithme TopoShape : Révéler le relief")

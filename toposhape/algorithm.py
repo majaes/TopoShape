@@ -15,6 +15,7 @@ from qgis.core import (
     QgsProcessingParameterNumber,
     QgsProcessingParameterRasterDestination,
     QgsProcessingParameterRasterLayer,
+    QgsMultiBandColorRenderer,
     QgsRasterLayer,
     QgsSingleBandGrayRenderer,
 )
@@ -49,8 +50,15 @@ def _stretch_algo():
 
 def apply_gray_style(layer):
     """Rendu gris fixe 1-255 (0 = pas de donnee)."""
-    if not isinstance(layer, QgsRasterLayer) or not layer.isValid() or layer.bandCount() != 1:
-        return  # les sorties couleur (RGBA) gardent le rendu RVB par defaut
+    if not isinstance(layer, QgsRasterLayer) or not layer.isValid():
+        return
+    if layer.bandCount() >= 3:  # sortie couleur RGBA : rendu RVB + bande alpha
+        rgb = QgsMultiBandColorRenderer(layer.dataProvider(), 1, 2, 3)
+        if layer.bandCount() >= 4:
+            rgb.setAlphaBand(4)
+        layer.setRenderer(rgb)
+        layer.triggerRepaint()
+        return
     renderer = QgsSingleBandGrayRenderer(layer.dataProvider(), 1)
     ce = QgsContrastEnhancement(layer.dataProvider().dataType(1))
     ce.setMinimumValue(1)

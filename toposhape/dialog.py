@@ -49,19 +49,26 @@ def _palette_icon(stops):
 
 
 class LabeledSlider(QWidget):
-    """Curseur horizontal avec valeur affichee a droite (ex. « 40° »), API proche d'un spinbox."""
+    """Curseur + champ numerique (saisie directe ou fleches haut/bas) + bouton de reinitialisation.
+    Le champ est l'element de reference : il accepte des valeurs plus fines que le pas du curseur."""
 
     valueChanged = pyqtSignal(float)
 
-    def __init__(self, lo, hi, value, decimals=1, step=1.0, suffix="", parent=None):
+    def __init__(self, lo, hi, value, decimals=1, step=1.0, suffix="", arrow_step=None, parent=None):
         super().__init__(parent)
-        self._lo, self._step, self._dec, self._suffix = float(lo), float(step), decimals, suffix
+        self._lo, self._step = float(lo), float(step)
         self._default = float(value)
         self._slider = QSlider(Qt.Orientation.Horizontal)
         self._slider.setRange(0, int(round((hi - lo) / step)))
-        self._label = QLabel()
-        self._label.setMinimumWidth(56)
-        self._label.setAlignment(Qt.AlignmentFlag.AlignRight | Qt.AlignmentFlag.AlignVCenter)
+        self._spin = QgsDoubleSpinBox()
+        self._spin.setRange(lo, hi)
+        self._spin.setDecimals(decimals)
+        self._spin.setSingleStep(arrow_step if arrow_step else step)
+        self._spin.setSuffix(suffix)
+        self._spin.setKeyboardTracking(False)       # la saisie est prise en compte a la validation
+        self._spin.setShowClearButton(False)
+        self._spin.setAlignment(Qt.AlignmentFlag.AlignRight)
+        self._spin.setMinimumWidth(82)
         self._reset = QToolButton()
         self._reset.setAutoRaise(True)
         self._reset.setIcon(QgsApplication.getThemeIcon("/mActionUndo.svg"))
@@ -70,25 +77,40 @@ class LabeledSlider(QWidget):
         lay = QHBoxLayout(self)
         lay.setContentsMargins(0, 0, 0, 0)
         lay.addWidget(self._slider, 1)
-        lay.addWidget(self._label)
+        lay.addWidget(self._spin)
         lay.addWidget(self._reset)
-        self._slider.valueChanged.connect(self._changed)
-        self.setValue(value)
+        self._slider.valueChanged.connect(self._from_slider)
+        self._spin.valueChanged.connect(self._from_spin)
+        self._spin.setValue(value)
+        self._sync_slider()
+        self._refresh()
+
+    def _sync_slider(self):
+        self._slider.blockSignals(True)
+        self._slider.setValue(int(round((self._spin.value() - self._lo) / self._step)))
+        self._slider.blockSignals(False)
 
     def _refresh(self):
-        v = self.value()
-        self._label.setText("%.*f%s" % (self._dec, v, self._suffix))
-        self._reset.setEnabled(abs(v - self._default) > 1e-9)
+        self._reset.setEnabled(abs(self.value() - self._default) > 1e-9)
 
-    def _changed(self, i):
+    def _from_slider(self, i):
+        self._spin.blockSignals(True)
+        self._spin.setValue(round(self._lo + i * self._step, 6))
+        self._spin.blockSignals(False)
+        self._refresh()
+        self.valueChanged.emit(self.value())
+
+    def _from_spin(self, v):
+        self._sync_slider()
         self._refresh()
         self.valueChanged.emit(self.value())
 
     def value(self):
-        return round(self._lo + self._slider.value() * self._step, 6)
+        return round(self._spin.value(), 6)
 
     def setValue(self, v):
-        self._slider.setValue(int(round((float(v) - self._lo) / self._step)))
+        self._spin.setValue(float(v))     # declenche _from_spin si la valeur change
+        self._sync_slider()
         self._refresh()
 
     def reset(self):
@@ -184,7 +206,7 @@ class ReliefDialog(QWidget):
         self.sl_bright = LabeledSlider(-100, 100, 0, 0, 1)
         self.sl_sat = LabeledSlider(-100, 100, 0, 0, 1)
         self.sl_contrast = LabeledSlider(-100, 100, 0, 0, 1)
-        self.sl_gamma = LabeledSlider(0.1, 10.0, 1.0, 1, 0.1)
+        self.sl_gamma = LabeledSlider(0.1, 10.0, 1.0, 2, 0.1, "", 0.01)
         for text, w in (("Luminosité", self.sl_bright), ("Saturation", self.sl_sat),
                         ("Contraste", self.sl_contrast), ("Gamma", self.sl_gamma)):
             cv.addRow(text, w)
@@ -199,7 +221,7 @@ class ReliefDialog(QWidget):
         self.sp_az = LabeledSlider(0, 360, 315, 0, 1, "°")
         self.sp_alt = LabeledSlider(5, 85, 40, 0, 1, "°")
         self.sp_spread = LabeledSlider(0, 180, 90, 0, 1, "°")
-        self.sp_z = LabeledSlider(0.1, 20, 1.0, 1, 0.1, " ×")
+        self.sp_z = LabeledSlider(0.1, 20, 1.0, 2, 0.1, " ×", 0.01)
         for text, w in (("Orientation de l'éclairage (°)", self.sp_az),
                         ("Altitude de l'éclairage (°)", self.sp_alt),
                         ("Dispersion de l'éclairage (°, 0 = ombrage classique)", self.sp_spread),

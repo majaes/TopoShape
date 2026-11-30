@@ -1,0 +1,15 @@
+[general]
+name=TopoShape
+qgisMinimumVersion=3.44
+qgisMaximumVersion=4.99
+supportsQt6=True
+description=Révèle le relief des MNT SRTM (ombrage multidirectionnel + relief local)
+about=TopoShape transforme un MNT (SRTM, etc.) en une image de relief très lisible : ombrage multidirectionnel combiné à un relief local normalisé qui fait ressortir talwegs, crêtes, méandres et rebords. Traitement par tuiles pour de très grands rasters. Disponible dans la boîte à outils Traitement, le menu Raster et la barre d'outils.
+version=0.1.0
+author=ANABA MANGA
+email=
+category=Raster
+tags=srtm,dem,mnt,hillshade,relief,terrain
+experimental=True
+deprecated=False
+icon=icon.svg

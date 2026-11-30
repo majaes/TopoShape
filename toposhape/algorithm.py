@@ -1,0 +1,156 @@
+# -*- coding: utf-8 -*-
+"""Algorithme Traitement : revelation du relief SRTM (compatible QGIS 3.x / 4.x)."""
+
+from qgis.core import (
+    Qgis,
+    QgsContrastEnhancement,
+    QgsProcessingAlgorithm,
+    QgsProcessingException,
+    QgsProcessingLayerPostProcessorInterface,
+    QgsProcessingParameterBand,
+    QgsProcessingParameterDefinition,
+    QgsProcessingParameterNumber,
+    QgsProcessingParameterRasterDestination,
+    QgsProcessingParameterRasterLayer,
+    QgsRasterLayer,
+    QgsSingleBandGrayRenderer,
+)
+
+from . import core
+
+
+def _number_type(name):
+    try:
+        return getattr(Qgis.ProcessingNumberParameterType, name)
+    except AttributeError:
+        return getattr(QgsProcessingParameterNumber, name)
+
+
+def _advanced_flag():
+    try:
+        return Qgis.ProcessingParameterFlag.Advanced
+    except AttributeError:
+        return QgsProcessingParameterDefinition.FlagAdvanced
+
+
+def _stretch_algo():
+    try:
+        return QgsContrastEnhancement.ContrastEnhancementAlgorithm.StretchToMinimumMaximum
+    except AttributeError:
+        return QgsContrastEnhancement.StretchToMinimumMaximum
+
+
+class _GrayStyler(QgsProcessingLayerPostProcessorInterface):
+    """Applique un rendu gris fixe 1-255 a la couche produite."""
+
+    def postProcessLayer(self, layer, context, feedback):
+        if not isinstance(layer, QgsRasterLayer) or not layer.isValid():
+            return
+        renderer = QgsSingleBandGrayRenderer(layer.dataProvider(), 1)
+        ce = QgsContrastEnhancement(layer.dataProvider().dataType(1))
+        ce.setMinimumValue(1)
+        ce.setMaximumValue(255)
+        ce.setContrastEnhancementAlgorithm(_stretch_algo())
+        renderer.setContrastEnhancement(ce)
+        layer.setRenderer(renderer)
+        layer.triggerRepaint()
+
+
+_styler_keepalive = None  # le post-processeur doit survivre a processAlgorithm
+
+
+class ReliefRevealAlgorithm(QgsProcessingAlgorithm):
+    INPUT = "INPUT"
+    BAND = "BAND"
+    AZIMUTH = "AZIMUTH"
+    ALTITUDE = "ALTITUDE"
+    SPREAD = "SPREAD"
+    LOCAL_MIX = "LOCAL_MIX"
+    DETAIL_RADIUS = "DETAIL_RADIUS"
+    ZFACTOR = "ZFACTOR"
+    SMOOTH = "SMOOTH"
+    CONTRAST = "CONTRAST"
+    OUTPUT = "OUTPUT"
+
+    def createInstance(self):
+        return ReliefRevealAlgorithm()
+
+    def name(self):
+        return "revealrelief"
+
+    def displayName(self):
+        return "Révéler le relief (SRTM)"
+
+    def group(self):
+        return "Relief"
+
+    def groupId(self):
+        return "relief"
+
+    def shortHelpString(self):
+        return (
+            "Transforme un MNT (SRTM ou autre) en image de relief détaillée.\n\n"
+            "Le résultat combine un ombrage multidirectionnel (lumière principale + "
+            "dispersion angulaire) et un relief local normalisé qui fait ressortir "
+            "talwegs, crêtes, méandres et rebords, même en zone plate.\n\n"
+            "• Azimut / altitude : direction et hauteur du soleil.\n"
+            "• Dispersion : ouverture angulaire de l'éclairage (0 = ombrage classique).\n"
+            "• Part du relief local : 0 = ombrage seul, 1 = relief local seul.\n"
+            "• Rayon du détail : taille (pixels) séparant micro-formes et relief régional.\n"
+            "• Lissage : atténue le bruit SRTM avant calcul.\n\n"
+            "Sortie : GeoTIFF 8 bits (1-255), 0 = pas de donnée. Les MNT en degrés "
+            "(WGS84) sont gérés automatiquement ; traitement par tuiles, adapté aux très grands rasters."
+        )
+
+    def initAlgorithm(self, config=None):
+        self.addParameter(QgsProcessingParameterRasterLayer(self.INPUT, "MNT (SRTM)"))
+        self.addParameter(QgsProcessingParameterBand(self.BAND, "Bande", 1, self.INPUT))
+
+        def num(key, label, default, lo, hi, kind="Double", advanced=False):
+            p = QgsProcessingParameterNumber(key, label, _number_type(kind), default, False, lo, hi)
+            if advanced:
+                p.setFlags(p.flags() | _advanced_flag())
+            self.addParameter(p)
+
+        num(self.AZIMUTH, "Azimut du soleil (°)", 315.0, 0.0, 360.0)
+        num(self.ALTITUDE, "Altitude du soleil (°)", 40.0, 5.0, 85.0)
+        num(self.SPREAD, "Dispersion de l'éclairage (°)", 90.0, 0.0, 180.0)
+        num(self.LOCAL_MIX, "Part du relief local (0-1)", 0.45, 0.0, 1.0)
+        num(self.DETAIL_RADIUS, "Rayon du détail (pixels)", 6.0, 1.0, 50.0)
+        num(self.ZFACTOR, "Exagération verticale", 1.0, 0.1, 50.0, advanced=True)
+        num(self.SMOOTH, "Lissage préalable (pixels, 0 = aucun)", 0.0, 0.0, 10.0, advanced=True)
+        num(self.CONTRAST, "Contraste", 1.15, 0.3, 4.0, advanced=True)
+        self.addParameter(QgsProcessingParameterRasterDestination(self.OUTPUT, "Relief révélé"))
+
+    def processAlgorithm(self, parameters, context, feedback):
+        global _styler_keepalive
+        layer = self.parameterAsRasterLayer(parameters, self.INPUT, context)
+        if layer is None:
+            raise QgsProcessingException(self.invalidRasterError(parameters, self.INPUT))
+        src = layer.source().split("|")[0]
+        out = self.parameterAsOutputLayer(parameters, self.OUTPUT, context)
+
+        p = core.ReliefParams(
+            band=self.parameterAsInt(parameters, self.BAND, context) or 1,
+            azimuth=self.parameterAsDouble(parameters, self.AZIMUTH, context),
+            altitude=self.parameterAsDouble(parameters, self.ALTITUDE, context),
+            spread=self.parameterAsDouble(parameters, self.SPREAD, context),
+            local_mix=self.parameterAsDouble(parameters, self.LOCAL_MIX, context),
+            detail_radius=self.parameterAsDouble(parameters, self.DETAIL_RADIUS, context),
+            z_factor=self.parameterAsDouble(parameters, self.ZFACTOR, context),
+            smooth=self.parameterAsDouble(parameters, self.SMOOTH, context),
+            contrast=self.parameterAsDouble(parameters, self.CONTRAST, context),
+        )
+        feedback.pushInfo("Source : %s" % src)
+        try:
+            ok = core.run(src, out, p, feedback)
+        except Exception as e:  # erreur GDAL / memoire
+            raise QgsProcessingException("Échec du calcul du relief : %s" % e)
+        if not ok:
+            return {}
+
+        if context.willLoadLayerOnCompletion(out):
+            _styler_keepalive = _GrayStyler()
+            details = context.layerToLoadOnCompletionDetails(out)
+            details.setPostProcessor(_styler_keepalive)
+        return {self.OUTPUT: out}

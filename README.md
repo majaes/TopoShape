@@ -33,7 +33,7 @@ Ouvrir le panneau latéral (ancré à droite, comme les autres extensions) par l
 2. **Niveau de détail** : curseur continu de 0 à 100 % (relief doux et lissé → relief détaillé). Chaque curseur a un bouton de réinitialisation.
    **Mode de rendu** : curseur progressif de 0 % (relief gris) à 100 % (couleur pleine). En couleur, la **palette d'altitude** se configure : rampe de couleurs (bouton dégradé) et table Valeur / Couleur (la rampe couvre les deux colonnes) (ajout, suppression, inversion, chargement et enregistrement au format texte d'export de palette QGIS, `.txt`). Les altitudes proposées s'adaptent à la plage du MNT choisi. Réglages de l'image (gris comme couleur) : luminosité, saturation, contraste, gamma et inversion des couleurs. La sortie couleur est un GeoTIFF RGBA.
 3. **Sortie** : fichier GeoTIFF optionnel (case « Ouvrir le fichier en sortie » pour l'ajouter au projet), onglet **Journal**, menu **Avancé** (copie de la commande Python), **Paramètres avancés** repliables (éclairage, facteur Z). Sans chemin, une couche temporaire est créée et ajoutée
-   au projet ; le nom de la couche est modifiable.
+   au projet ; elle porte le nom de la couche d'origine suivi de `_shape01`, `_shape02`, etc.
 
 **Aperçu en temps réel** : la case « Aperçu en temps réel » (cochée par défaut) crée une couche « … (aperçu) » calculée sur la zone visible de la carte. Elle se met à jour à chaque déplacement des curseurs, changement de niveau, de mode ou de palette, et à chaque zoom ou déplacement de la carte. « Exécuter » calcule l'image complète (la couche d'aperçu est alors désactivée, mais reste dans les couches).
 

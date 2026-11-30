@@ -6,6 +6,7 @@
 import dataclasses
 import json
 import os
+import re
 import time
 
 from qgis.core import QgsApplication, QgsIconUtils, QgsProject, QgsRasterLayer
@@ -216,9 +217,6 @@ class ReliefDialog(QWidget):
         self.out.setDialogTitle("Enregistrer le relief")
         self.out.lineEdit().setPlaceholderText("[Enregistrer dans un fichier temporaire]")
         v.addWidget(self.out)
-        self._label("Nom de la couche", v)
-        self.txt_name = QLineEdit()
-        v.addWidget(self.txt_name)
         self.chk_open = QCheckBox("Ouvrir le fichier en sortie après l'exécution")
         self.chk_open.setChecked(True)
         v.addWidget(self.chk_open)
@@ -407,14 +405,14 @@ class ReliefDialog(QWidget):
     def _live_sync(self, *_):
         if self._live_on():
             d = self.current()
-            self.preview.start(d["path"], self.txt_name.text().strip() or d["name"])
+            self.preview.start(d["path"], self.next_layer_name())
         else:
             self.preview.stop()
 
     def _live_request(self, *_):
         if self._live_on():
             d = self.current()
-            self.preview.name = self.txt_name.text().strip() or d["name"]
+            self.preview.name = self.next_layer_name()
             self.preview.request()
 
     def showEvent(self, event):  # noqa: N802
@@ -440,18 +438,27 @@ class ReliefDialog(QWidget):
         self.box_palette.setVisible(color)
         self._update_name()
 
+    def next_layer_name(self):
+        """Nom d'origine de la couche + « _shape0x » (x = prochain numero libre dans le projet)."""
+        d = self.current()
+        if d is None:
+            return "relief"
+        base = d["name"]
+        pat = re.compile(r"^%s_shape(\d+)$" % re.escape(base))
+        used = [int(m.group(1)) for m in (pat.match(l.name()) for l in QgsProject.instance().mapLayers().values()) if m]
+        return "%s_shape%02d" % (base, (max(used) + 1) if used else 1)
+
     def _update_name(self):
         d = self.current()
         if d:
-            kind = "couleur" if self.sl_color.value() > 0 else "relief"
-            self.txt_name.setText("%s_%s_detail%d" % (d["name"], kind, round(self.sl_detail.value())))
+            self.preview.name = self.next_layer_name()
 
     def _update_run_state(self):
         busy = self._task is not None
         has_layer = self.current() is not None
         # sans couche selectionnee, tous les reglages sont inactifs
         for w in (self.chk_live, self.sl_color, self.sl_detail, self.box_palette, self.grp_color, self.adv,
-                  self.out, self.txt_name, self.chk_open, self.btn_adv, self.btn_reset):
+                  self.out, self.chk_open, self.btn_adv, self.btn_reset):
             w.setEnabled(has_layer)
         self.btn_run.setEnabled(has_layer and not busy)
         self.btn_cancel.setEnabled(busy)
@@ -534,7 +541,7 @@ class ReliefDialog(QWidget):
         from .runner import start_relief_task
 
         p = self.build_params()
-        name = self.txt_name.text().strip() or "relief"
+        name = self.next_layer_name()
         self.chk_live.setChecked(False)   # le calcul complet remplace la couche d'aperçu
         self.bar.setValue(0)
         self.log.clear()

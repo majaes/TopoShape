@@ -64,7 +64,7 @@ powershell -ExecutionPolicy Bypass -File install.ps1   # install into the QGIS 3
 
 ## Publishing on the QGIS plugin repository
 
-1. Fill in `email=` in `toposhape/metadata.txt` (required by plugins.qgis.org), bump `version=` and update
+1. Bump `version=` in `toposhape/metadata.txt` and update
    `changelog=` and `CHANGELOG.md`.
 2. Build the ZIP and upload it on <https://plugins.qgis.org/plugins/add/> (an OSGeo account is required).
 3. Keep `experimental=True` until the plugin has been tested by more users.

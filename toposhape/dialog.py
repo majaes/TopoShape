@@ -193,14 +193,14 @@ class ReliefDialog(QWidget):
         self.chk_live.setChecked(True)
         v.addWidget(self.chk_live)
 
+        self._label("Niveau de détail du relief", v)
+        self.sl_detail = LabeledSlider(0, 100, 0, 0, 1, " %")
+        v.addWidget(self.sl_detail)
+
         self._label("Mode de rendu (relief gris → couleur)", v)
         self.sl_color = LabeledSlider(0, 100, 0, 0, 1, " %")
         self.sl_color.setToolTip("0 % : relief en niveaux de gris — 100 % : couleur pleine (altitude + relief)")
         v.addWidget(self.sl_color)
-
-        self._label("Niveau de détail du relief", v)
-        self.sl_detail = LabeledSlider(0, 100, 0, 0, 1, " %")
-        v.addWidget(self.sl_detail)
 
         # ---- palette d'altitude : se deroule sous les curseurs quand la part de couleur > 0
         self.box_palette = QWidget()
@@ -215,8 +215,27 @@ class ReliefDialog(QWidget):
         pv.addWidget(self.btn_legend)
         v.addWidget(self.box_palette)
 
-        # ---- reglages d'image (luminosite, saturation, contraste, gamma, inversion)
+        # ---- definition du relief (repliee par defaut)
+        self.adv = QgsCollapsibleGroupBox("Définition du relief")
+        self.adv.setObjectName("topo_definition_relief")
+        self.adv.setSaveCollapsedState(False)   # evite que les groupes se partagent un etat memorise
+        av = QVBoxLayout(self.adv)
+        self.sp_z = LabeledSlider(0.1, 20, 1.0, 2, 0.1, " ×", 0.01)
+        self.sp_az = LabeledSlider(0, 360, 315, 0, 1, "°")
+        self.sp_alt = LabeledSlider(5, 85, 40, 0, 1, "°")
+        self.sp_spread = LabeledSlider(0, 180, 90, 0, 1, "°")
+        for text, w in (("Facteur Z (exagération verticale)", self.sp_z),
+                        ("Orientation de l'éclairage (°)", self.sp_az),
+                        ("Altitude de l'éclairage (°)", self.sp_alt),
+                        ("Dispersion de l'éclairage (°, 0 = ombrage classique)", self.sp_spread)):
+            self._label(text, av)
+            av.addWidget(w)
+        v.addWidget(self.adv)
+
+        # ---- reglages d'image (luminosite, saturation, contraste, gamma, inversion) ; repliee par defaut
         self.grp_color = QgsCollapsibleGroupBox("Réglages de l'image")
+        self.grp_color.setObjectName("topo_reglages_image")
+        self.grp_color.setSaveCollapsedState(False)
         cv = QFormLayout(self.grp_color)
         self.sl_bright = LabeledSlider(-100, 100, 0, 0, 1)
         self.sl_sat = LabeledSlider(-100, 100, 0, 0, 1)
@@ -228,22 +247,8 @@ class ReliefDialog(QWidget):
         self.chk_invert = QCheckBox("inverser les couleurs")
         cv.addRow("", self.chk_invert)
         v.addWidget(self.grp_color)
-
-        # ---- parametres avances (repliables, comme dans QGIS)
-        self.adv = QgsCollapsibleGroupBox("Paramètres avancés")
         self.adv.setCollapsed(True)
-        av = QVBoxLayout(self.adv)
-        self.sp_az = LabeledSlider(0, 360, 315, 0, 1, "°")
-        self.sp_alt = LabeledSlider(5, 85, 40, 0, 1, "°")
-        self.sp_spread = LabeledSlider(0, 180, 90, 0, 1, "°")
-        self.sp_z = LabeledSlider(0.1, 20, 1.0, 2, 0.1, " ×", 0.01)
-        for text, w in (("Orientation de l'éclairage (°)", self.sp_az),
-                        ("Altitude de l'éclairage (°)", self.sp_alt),
-                        ("Dispersion de l'éclairage (°, 0 = ombrage classique)", self.sp_spread),
-                        ("Facteur Z (exagération verticale)", self.sp_z)):
-            self._label(text, av)
-            av.addWidget(w)
-        v.addWidget(self.adv)
+        self.grp_color.setCollapsed(True)
 
         # ---- sortie
         self._label("Relief révélé", v)

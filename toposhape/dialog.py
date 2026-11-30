@@ -168,7 +168,11 @@ class ReliefDialog(QWidget):
         self.btn_browse = QToolButton()
         self.btn_browse.setText("…")
         self.btn_browse.setToolTip("Sélectionner un raster SRTM sur le disque…")
+        self.btn_clear = _icon_button(["/mIconClearText.svg", "/mActionDeleteSelected.svg"], "✕",
+                                      "Retirer la sélection du raster")
+        self.btn_clear.clicked.connect(lambda: self.cmb.setCurrentIndex(0))
         row.addWidget(self.cmb, 1)
+        row.addWidget(self.btn_clear)
         row.addWidget(self.btn_browse)
         v.addLayout(row)
         self.lbl_info = QLabel()
@@ -473,6 +477,7 @@ class ReliefDialog(QWidget):
         for w in (self.chk_live, self.sl_color, self.sl_detail, self.box_palette, self.grp_color, self.adv,
                   self.out, self.chk_open, self.btn_reset):
             w.setEnabled(has_layer)
+        self.btn_clear.setEnabled(has_layer and not busy)
         self.btn_run.setEnabled(has_layer and not busy)
         self.btn_cancel.setEnabled(busy)
 

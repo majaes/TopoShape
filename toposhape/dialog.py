@@ -175,7 +175,7 @@ class ReliefDialog(QWidget):
         v.addWidget(self.sl_color)
 
         self._label("Niveau de détail du relief", v)
-        self.sl_detail = LabeledSlider(0, 100, 100, 0, 1, " %")
+        self.sl_detail = LabeledSlider(0, 100, 0, 0, 1, " %")
         v.addWidget(self.sl_detail)
 
         # ---- reglages couleur (visibles uniquement en mode couleur)

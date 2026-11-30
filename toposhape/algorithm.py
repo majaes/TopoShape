@@ -15,11 +15,13 @@ from qgis.core import (
     QgsProcessingParameterNumber,
     QgsProcessingParameterRasterDestination,
     QgsProcessingParameterRasterLayer,
+    QgsProcessingParameterString,
     QgsMultiBandColorRenderer,
     QgsRasterLayer,
     QgsSingleBandGrayRenderer,
 )
 
+import json
 import os
 
 from qgis.PyQt.QtGui import QIcon
@@ -46,6 +48,17 @@ def _stretch_algo():
         return QgsContrastEnhancement.ContrastEnhancementAlgorithm.StretchToMinimumMaximum
     except AttributeError:
         return QgsContrastEnhancement.StretchToMinimumMaximum
+
+
+def _parse_stops(text):
+    """JSON [[altitude, [r, v, b]], ...] -> liste de stops, ou None si vide/invalide."""
+    if not text or not text.strip():
+        return None
+    try:
+        stops = [(float(a), tuple(float(c) for c in rgb[:3])) for a, rgb in json.loads(text)]
+    except (ValueError, TypeError):
+        raise QgsProcessingException("Palette personnalisée invalide (JSON attendu).")
+    return stops if len(stops) >= 2 else None
 
 
 def apply_gray_style(layer):
@@ -90,6 +103,7 @@ class ReliefRevealAlgorithm(QgsProcessingAlgorithm):
     CONTRAST = "CONTRAST"
     MODE = "MODE"
     PALETTE = "PALETTE"
+    PALETTE_STOPS = "PALETTE_STOPS"
     COLOR_MIX = "COLOR_MIX"
     RELIEF_GAIN = "RELIEF_GAIN"
     TINT = "TINT"
@@ -162,6 +176,11 @@ class ReliefRevealAlgorithm(QgsProcessingAlgorithm):
         self.addParameter(QgsProcessingParameterEnum(
             self.PALETTE, "Palette de couleurs (mode couleur)",
             [v[0] for v in core.PALETTES.values()], False, 0))
+        stops = QgsProcessingParameterString(
+            self.PALETTE_STOPS, "Palette personnalisée (JSON [[altitude_m, [r, v, b]], ...], 0-1 ; mode couleur)",
+            "", False, True)
+        stops.setFlags(stops.flags() | _advanced_flag())
+        self.addParameter(stops)
         num(self.COLOR_MIX, "Part de la couleur (mode couleur, 0 = gris, 1 = couleur pleine)", 1.0, 0.0, 1.0)
         num(self.RELIEF_GAIN, "Intensité du relief (mode couleur)", 0.8, 0.0, 2.0)
         num(self.TINT, "Teinte chaude / froide (mode couleur)", 0.6, 0.0, 1.0)
@@ -188,6 +207,7 @@ class ReliefRevealAlgorithm(QgsProcessingAlgorithm):
             contrast=self.parameterAsDouble(parameters, self.CONTRAST, context),
             mode="couleur" if self.parameterAsEnum(parameters, self.MODE, context) == 1 else "gris",
             palette=list(core.PALETTES)[self.parameterAsEnum(parameters, self.PALETTE, context)],
+            palette_stops=_parse_stops(self.parameterAsString(parameters, self.PALETTE_STOPS, context)),
             color_mix=self.parameterAsDouble(parameters, self.COLOR_MIX, context),
             relief_gain=self.parameterAsDouble(parameters, self.RELIEF_GAIN, context),
             tint=self.parameterAsDouble(parameters, self.TINT, context),

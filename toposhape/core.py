@@ -51,6 +51,7 @@ class ReliefParams:
     hypso: float = 0.85          # intensite de la couleur d'altitude
     zmin: float = None           # altitudes de la palette (None = automatique, percentiles 1-99)
     zmax: float = None
+    palette_stops: list = None   # [(altitude_m, (r, v, b) 0-1), ...] ; prioritaire sur `palette`
 
 
 # Palettes hypsometriques : (fraction de l'intervalle d'altitudes, (R, V, B) 0-1)
@@ -75,10 +76,17 @@ COOL = np.array([0.62, 0.72, 0.92], np.float32)
 
 def colorize(g, z, p, zmin, zmax):
     """g : relief gris [0,1] ; z : altitudes ; retourne RGB float32 (h, w, 3) dans [0,1]."""
-    t = np.clip((z - zmin) / max(zmax - zmin, 1e-3), 0.0, 1.0)
-    stops = PALETTES[p.palette][1]
-    xs = [s[0] for s in stops]
-    base = np.stack([np.interp(t, xs, [s[1][c] for s in stops]) for c in range(3)], axis=-1).astype(np.float32)
+    if p.palette_stops:     # palette configuree : altitudes absolues (m) -> couleur
+        pts = sorted(p.palette_stops, key=lambda s: s[0])
+        xs = [float(s[0]) for s in pts]
+        base = np.stack([np.interp(z, xs, [float(s[1][c]) for s in pts]) for c in range(3)],
+                        axis=-1).astype(np.float32)
+    else:                   # palette predefinie : fractions de l'intervalle [zmin, zmax]
+        t = np.clip((z - zmin) / max(zmax - zmin, 1e-3), 0.0, 1.0)
+        stops = PALETTES[p.palette][1]
+        xs = [s[0] for s in stops]
+        base = np.stack([np.interp(t, xs, [s[1][c] for s in stops]) for c in range(3)],
+                        axis=-1).astype(np.float32)
     base = 0.78 + float(p.hypso) * (base - 0.78)           # 0 = neutre, 1 = palette pleine
     s = (g - 0.5) * 2.0                                      # -1 (ombre) .. +1 (eclaire)
     f = 1.0 + 0.9 * float(p.relief_gain) * s * np.where(s > 0, 0.45, 0.9)
@@ -298,8 +306,8 @@ def run(src_path, dst_path, params=None, feedback=None):
     gt, geographic, rx_m, ry_m, _ = _pixel_sizes(src)
 
     color = p.mode == "couleur"
-    zmin = zmax = None
-    if color:
+    zmin = zmax = 0.0
+    if color and not p.palette_stops:
         zmin, zmax = p.zmin, p.zmax
         if zmin is None or zmax is None:
             zmin, zmax = auto_z_range(band, W, H, nodata)
@@ -402,8 +410,8 @@ def render_window(src_path, dst_path, params, win, max_px=600000, zrange=None):
         p = dataclasses.replace(params, detail_radius=max(1.0, params.detail_radius / f),
                                 smooth=params.smooth / f)
     color = p.mode == "couleur"
-    zmin = zmax = None
-    if color:
+    zmin = zmax = 0.0
+    if color and not p.palette_stops:
         zmin, zmax = p.zmin, p.zmax
         if zmin is None or zmax is None:
             zmin, zmax = zrange if zrange else auto_z_range(band, W, H, nodata)

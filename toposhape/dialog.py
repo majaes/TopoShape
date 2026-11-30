@@ -4,6 +4,7 @@
 """Interface TopoShape, construite sur le modele des fenetres Traitement de QGIS."""
 
 import dataclasses
+import json
 import os
 import time
 
@@ -18,7 +19,10 @@ from qgis.PyQt.QtWidgets import (
 )
 
 from . import core, detect
+from .palette_widget import PaletteEditor, _icon_button
 from .preview import LivePreview
+
+PLACEHOLDER = "Sélectionner une couche SRTM…"
 
 TOOLTIP_ROLE = 3  # Qt.ToolTipRole (meme valeur en Qt5 et Qt6)
 HELP_URL = "https://github.com/majaes/TopoShape#readme"
@@ -107,7 +111,7 @@ class ReliefDialog(QWidget):
         super().__init__(parent)
         self.dock = None   # renseigne par le plugin
         self.iface = iface
-        self._skipped = 0
+        self._last_path = None
         self._task = None
         self._t0 = 0.0
         self.setWindowTitle("TopoShape - Révéler le relief")
@@ -150,9 +154,14 @@ class ReliefDialog(QWidget):
         self.lbl_info.setEnabled(False)
         v.addWidget(self.lbl_info)
 
-        self._label("Niveau de détail du relief", v)
-        self.sl_detail = LabeledSlider(0, 100, 100, 0, 1, " %")
-        v.addWidget(self.sl_detail)
+        # ---- palette d'altitude (visible seulement quand la part de couleur > 0)
+        self.box_palette = QWidget()
+        pv = QVBoxLayout(self.box_palette)
+        pv.setContentsMargins(0, 0, 0, 0)
+        self._label("Palette d'altitude", pv)
+        self.palette = PaletteEditor()
+        pv.addWidget(self.palette)
+        v.addWidget(self.box_palette)
 
         self.chk_live = QCheckBox("Aperçu en temps réel (zone visible de la carte)")
         self.chk_live.setToolTip("Recalcule automatiquement la couche d'aperçu à chaque changement de réglage "
@@ -165,14 +174,13 @@ class ReliefDialog(QWidget):
         self.sl_color.setToolTip("0 % : relief en niveaux de gris — 100 % : couleur pleine (altitude + relief)")
         v.addWidget(self.sl_color)
 
+        self._label("Niveau de détail du relief", v)
+        self.sl_detail = LabeledSlider(0, 100, 100, 0, 1, " %")
+        v.addWidget(self.sl_detail)
+
         # ---- reglages couleur (visibles uniquement en mode couleur)
         self.grp_color = QgsCollapsibleGroupBox("Réglages couleur")
         cv = QVBoxLayout(self.grp_color)
-        self._label("Palette d'altitude", cv)
-        self.cmb_pal = QComboBox()
-        for key, (label, stops) in core.PALETTES.items():
-            self.cmb_pal.addItem(_palette_icon(stops), label, key)
-        cv.addWidget(self.cmb_pal)
         self.sp_gain = LabeledSlider(0.0, 2.0, 0.8, 2, 0.05)
         self.sp_tint = LabeledSlider(0.0, 1.0, 0.6, 2, 0.05)
         self.sp_hypso = LabeledSlider(0.0, 1.0, 0.85, 2, 0.05)
@@ -181,15 +189,6 @@ class ReliefDialog(QWidget):
                         ("Intensité de la couleur d'altitude", self.sp_hypso)):
             self._label(text, cv)
             cv.addWidget(w)
-        self.chk_zauto = QCheckBox("Intervalle d'altitudes automatique (percentiles 1-99 %)")
-        self.chk_zauto.setChecked(True)
-        cv.addWidget(self.chk_zauto)
-        self.sp_zmin = _spin(-500, 9000, 0, 0, 10)
-        self.sp_zmax = _spin(-500, 9000, 1000, 0, 10)
-        self.lbl_zmin = self._label("Altitude minimale de la palette (m)", cv)
-        cv.addWidget(self.sp_zmin)
-        self.lbl_zmax = self._label("Altitude maximale de la palette (m)", cv)
-        cv.addWidget(self.sp_zmax)
         v.addWidget(self.grp_color)
 
         # ---- parametres avances (repliables, comme dans QGIS)
@@ -228,9 +227,26 @@ class ReliefDialog(QWidget):
         self.tabs.addTab(scroll, "Paramètres")
 
         # ---- onglet Journal
+        page_log = QWidget()
+        lv = QVBoxLayout(page_log)
+        lv.setContentsMargins(0, 0, 0, 0)
         self.log = QTextEdit()
         self.log.setReadOnly(True)
-        self.tabs.addTab(self.log, "Journal")
+        lv.addWidget(self.log, 1)
+        tb = QHBoxLayout()
+        tb.addStretch(1)
+        self.btn_log_save = _icon_button(["/mActionFileSave.svg"], "💾", "Enregistrer le journal dans un fichier")
+        self.btn_log_copy = _icon_button(["/mActionEditCopy.svg"], "⧉", "Copier le journal dans le presse-papiers")
+        self.btn_log_clear = _icon_button(["/console/iconClearConsole.svg", "/mActionDeleteSelected.svg"], "✖",
+                                          "Effacer le journal")
+        for b in (self.btn_log_save, self.btn_log_copy, self.btn_log_clear):
+            b.setAutoRaise(True)
+            tb.addWidget(b)
+        lv.addLayout(tb)
+        self.tabs.addTab(page_log, "Journal")
+        self.btn_log_save.clicked.connect(self.save_log)
+        self.btn_log_copy.clicked.connect(lambda: QgsApplication.clipboard().setText(self.log.toPlainText()))
+        self.btn_log_clear.clicked.connect(self.log.clear)
 
         # ---- progression + boutons
         pr = QHBoxLayout()
@@ -268,14 +284,11 @@ class ReliefDialog(QWidget):
         self.sl_color.valueChanged.connect(self._on_mode_changed)
         # --- apercu en temps reel : tout changement de reglage relance le calcul
         self.chk_live.toggled.connect(self._live_sync)
-        for sig in (self.sl_detail.valueChanged, self.sl_color.valueChanged,
-                    self.cmb_pal.currentIndexChanged, self.chk_zauto.toggled,
+        for sig in (self.sl_detail.valueChanged, self.sl_color.valueChanged, self.palette.changed,
                     self.sp_az.valueChanged, self.sp_alt.valueChanged, self.sp_spread.valueChanged,
                     self.sp_z.valueChanged, self.sp_smooth.valueChanged, self.sp_gain.valueChanged,
-                    self.sp_tint.valueChanged, self.sp_hypso.valueChanged,
-                    self.sp_zmin.valueChanged, self.sp_zmax.valueChanged):
+                    self.sp_tint.valueChanged, self.sp_hypso.valueChanged):
             sig.connect(self._live_request)
-        self.chk_zauto.toggled.connect(self._on_mode_changed)
         self._on_level_changed()
         self._on_mode_changed()
 
@@ -289,35 +302,30 @@ class ReliefDialog(QWidget):
 
     def refresh_layers(self):
         """Liste uniquement les rasters SRTM charges dans QGIS (+ fichiers choisis sur disque)."""
-        disk = [self.cmb.itemData(i) for i in range(self.cmb.count()) if self.cmb.itemData(i)["disk"]]
+        entries = [self.cmb.itemData(i) for i in range(self.cmb.count()) if self.cmb.itemData(i)]
+        disk = [d for d in entries if d["disk"]]
         current = self.current()
         self.cmb.blockSignals(True)
         self.cmb.clear()
-        active = self.iface.activeLayer()
-        active_id = active.id() if active is not None else None
-        sel, skipped = -1, 0
+        self.cmb.addItem(PLACEHOLDER, None)   # le panneau s'ouvre sans couche preselectionnee
+        sel = 0
         for lyr in QgsProject.instance().mapLayers().values():
             if not (isinstance(lyr, QgsRasterLayer) and lyr.providerType() == "gdal"):
                 continue
             path = lyr.source().split("|")[0]
             if not detect.check_srtm(path)[0]:
-                skipped += 1
                 continue
             crs = lyr.crs().authid()
             self._add_item("%s [%s]" % (lyr.name(), crs) if crs else lyr.name(),
                            path, lyr.name(), False, QgsIconUtils.iconForLayer(lyr))
-            if lyr.id() == active_id:
-                sel = self.cmb.count() - 1
         for d in disk:
             self._add_item(d["name"] + "  (disque)", d["path"], d["name"], True)
-        if sel < 0 and current:
-            for i in range(self.cmb.count()):
+        if current:   # on conserve la selection de l'utilisateur si elle existe encore
+            for i in range(1, self.cmb.count()):
                 if self.cmb.itemData(i)["path"] == current["path"]:
                     sel = i
-        if self.cmb.count():
-            self.cmb.setCurrentIndex(sel if sel >= 0 else 0)
+        self.cmb.setCurrentIndex(sel)
         self.cmb.blockSignals(False)
-        self._skipped = skipped
         self._on_source_changed()
 
     def browse(self):
@@ -330,7 +338,7 @@ class ReliefDialog(QWidget):
         if not ok:
             self.lbl_info.setText("⚠ « %s » n'est pas reconnu comme un MNT SRTM : %s." % (os.path.basename(path), why))
             return
-        for i in range(self.cmb.count()):
+        for i in range(1, self.cmb.count()):
             if os.path.normcase(self.cmb.itemData(i)["path"]) == os.path.normcase(path):
                 self.cmb.setCurrentIndex(i)
                 return
@@ -345,15 +353,40 @@ class ReliefDialog(QWidget):
         d = self.current()
         self._update_run_state()
         if d is None:
-            self.lbl_info.setText("Aucun raster SRTM chargé dans QGIS : chargez-en un ou utilisez « … » "
+            self._last_path = None
+            self.lbl_info.setText("" if self.cmb.count() > 1 else
+                                  "Aucun raster SRTM chargé dans QGIS : chargez-en un ou utilisez « … » "
                                   "pour en sélectionner un sur le disque.")
+            self.preview.stop()
             return
-        extra = " — %d raster(s) non SRTM ignoré(s)" % self._skipped if self._skipped else ""
-        self.lbl_info.setText(detect.crs_label(d["path"]) + extra)
-        self._update_name()
-        if self.isVisible():
-            self.preview.stop()   # change de MNT : on repart d'une couche d'apercu propre
-            self._live_sync()
+        self.lbl_info.setText(detect.crs_label(d["path"]))
+        if d["path"] != self._last_path:
+            # nouvelle couche : les reglages repartent des valeurs par defaut
+            self._last_path = d["path"]
+            self._reset_settings(d["path"])
+            self._update_name()
+            if self.isVisible():
+                self.preview.stop()   # on repart d'une couche d'apercu propre
+                self._live_sync()
+        else:
+            self._update_name()
+
+    def _reset_settings(self, path):
+        """Reinitialise tous les reglages (curseurs, palette adaptee a la plage d'altitudes du MNT, sortie)."""
+        for w in (self.sl_detail, self.sl_color, self.sp_gain, self.sp_tint, self.sp_hypso,
+                  self.sp_az, self.sp_alt, self.sp_spread, self.sp_z, self.sp_smooth):
+            w.reset()
+        self.out.setFilePath("")
+        self.chk_open.setChecked(True)
+        self.palette.reset()
+        try:
+            from osgeo import gdal
+
+            ds = gdal.Open(path)
+            b = ds.GetRasterBand(1)
+            self.palette.set_range(*core.auto_z_range(b, ds.RasterXSize, ds.RasterYSize, b.GetNoDataValue()))
+        except Exception:  # noqa: BLE001
+            pass
 
     # ------------------------------------------------------- apercu temps reel
     def _live_on(self):
@@ -368,6 +401,8 @@ class ReliefDialog(QWidget):
 
     def _live_request(self, *_):
         if self._live_on():
+            d = self.current()
+            self.preview.name = self.txt_name.text().strip() or d["name"]
             self.preview.request()
 
     def showEvent(self, event):  # noqa: N802
@@ -391,9 +426,7 @@ class ReliefDialog(QWidget):
     def _on_mode_changed(self, *_):
         color = self.sl_color.value() > 0
         self.grp_color.setVisible(color)
-        manual = not self.chk_zauto.isChecked()
-        for w in (self.sp_zmin, self.sp_zmax, self.lbl_zmin, self.lbl_zmax):
-            w.setVisible(manual)
+        self.box_palette.setVisible(color)
         self._update_name()
 
     def _update_name(self):
@@ -417,12 +450,10 @@ class ReliefDialog(QWidget):
         p.smooth += self.sp_smooth.value()   # lissage du niveau de detail + lissage supplementaire
         p.color_mix = self.sl_color.value() / 100.0
         p.mode = "couleur" if p.color_mix > 0 else "gris"
-        p.palette = self.cmb_pal.currentData()
+        p.palette_stops = self.palette.stops()
         p.relief_gain = self.sp_gain.value()
         p.tint = self.sp_tint.value()
         p.hypso = self.sp_hypso.value()
-        if not self.chk_zauto.isChecked():
-            p.zmin, p.zmax = self.sp_zmin.value(), max(self.sp_zmax.value(), self.sp_zmin.value() + 1)
         return p
 
     def output_path(self):
@@ -439,12 +470,13 @@ class ReliefDialog(QWidget):
                 "    'AZIMUTH': %s, 'ALTITUDE': %s, 'SPREAD': %s,\n"
                 "    'LOCAL_MIX': %s, 'DETAIL_RADIUS': %s, 'ZFACTOR': %s,\n"
                 "    'SMOOTH': %s, 'CONTRAST': %s,\n"
-                "    'MODE': %d, 'PALETTE': %d, 'COLOR_MIX': %s, 'RELIEF_GAIN': %s, 'TINT': %s, 'HYPSO': %s,\n"
+                "    'MODE': %d, 'COLOR_MIX': %s, 'RELIEF_GAIN': %s, 'TINT': %s, 'HYPSO': %s,\n"
+                "    'PALETTE_STOPS': %r,\n"
                 "    'OUTPUT': %r})" % (
                     ALG_ID, d["path"] if d else "", p.azimuth, p.altitude, p.spread, p.local_mix,
                     p.detail_radius, p.z_factor, p.smooth, p.contrast,
-                    int(p.mode == "couleur"), list(core.PALETTES).index(p.palette),
-                    p.color_mix, p.relief_gain, p.tint, p.hypso, out or "TEMPORARY_OUTPUT"))
+                    int(p.mode == "couleur"), p.color_mix, p.relief_gain, p.tint, p.hypso,
+                    json.dumps([[v, list(c)] for v, c in p.palette_stops]), out or "TEMPORARY_OUTPUT"))
 
     def copy_python(self):
         QgsApplication.clipboard().setText(self.python_command())
@@ -458,8 +490,8 @@ class ReliefDialog(QWidget):
         params = {"AZIMUTH": p.azimuth, "ALTITUDE": p.altitude, "SPREAD": p.spread, "LOCAL_MIX": p.local_mix,
                   "DETAIL_RADIUS": p.detail_radius, "ZFACTOR": p.z_factor, "SMOOTH": p.smooth,
                   "CONTRAST": p.contrast, "MODE": int(p.mode == "couleur"),
-                  "PALETTE": list(core.PALETTES).index(p.palette), "COLOR_MIX": p.color_mix,
-                  "RELIEF_GAIN": p.relief_gain,
+                  "PALETTE_STOPS": json.dumps([[v, list(c)] for v, c in p.palette_stops]),
+                  "COLOR_MIX": p.color_mix, "RELIEF_GAIN": p.relief_gain,
                   "TINT": p.tint, "HYPSO": p.hypso}
         if d:
             params["INPUT"] = d["path"]
@@ -490,7 +522,9 @@ class ReliefDialog(QWidget):
         self._log("Niveau de détail : %d %% — part de la couleur : %d %%" % (
             round(self.sl_detail.value()), round(self.sl_color.value())))
         skip = ("band", "tile_size") if p.mode == "couleur" else (
-            "band", "tile_size", "mode", "color_mix", "palette", "relief_gain", "tint", "hypso", "zmin", "zmax")
+            "band", "tile_size", "mode", "color_mix", "palette", "relief_gain", "tint", "hypso", "zmin", "zmax",
+            "palette_stops")
+        skip = skip + ("palette", "zmin", "zmax", "palette_stops")
         self._log("Paramètres : %s" % ", ".join("%s=%s" % (k, v) for k, v in dataclasses.asdict(p).items()
                                                  if k not in skip))
         self._log("Sortie : %s" % (self.output_path() or "[fichier temporaire]"))
@@ -501,6 +535,12 @@ class ReliefDialog(QWidget):
             self.iface, d["path"], p, self.output_path(), name, load=self.chk_open.isChecked(),
             on_progress=lambda v: self.bar.setValue(int(v)), on_done=self._finished)
         self._update_run_state()
+
+    def save_log(self):
+        path, _ = QFileDialog.getSaveFileName(self, "Enregistrer le journal", "journal_topo.txt", "Texte (*.txt)")
+        if path:
+            with open(path, "w", encoding="utf8") as f:
+                f.write(self.log.toPlainText())
 
     def cancel(self):
         if self._task is not None:

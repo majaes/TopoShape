@@ -29,7 +29,7 @@ class PreviewTask(QgsTask):
 
     def run(self):
         try:
-            if self.params.mode == "couleur" and self.zrange is None and (
+            if self.params.mode == "couleur" and not self.params.palette_stops and self.zrange is None and (
                     self.params.zmin is None or self.params.zmax is None):
                 from osgeo import gdal
                 ds = gdal.Open(self.src)

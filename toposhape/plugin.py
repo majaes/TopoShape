@@ -6,6 +6,8 @@
 import os
 
 from qgis.core import QgsApplication, QgsProcessingProvider
+from qgis.gui import QgsDockWidget
+from qgis.PyQt.QtCore import Qt
 from qgis.PyQt.QtGui import QIcon
 
 try:  # Qt6 : QAction est dans QtGui ; Qt5 : dans QtWidgets
@@ -18,6 +20,13 @@ from .algorithm import ReliefRevealAlgorithm
 HERE = os.path.dirname(__file__)
 ICON = os.path.join(HERE, "icon.svg")
 ALG_ID = "toposhape:revealrelief"
+
+
+def _right_area():
+    try:
+        return Qt.DockWidgetArea.RightDockWidgetArea
+    except AttributeError:
+        return Qt.RightDockWidgetArea
 
 
 class TopoShapeProvider(QgsProcessingProvider):
@@ -44,6 +53,7 @@ class TopoShapePlugin:
         self.action = None
         self.toolbar = None
         self.dialog = None
+        self.dock = None
 
     def initGui(self):
         self.provider = TopoShapeProvider()
@@ -51,7 +61,8 @@ class TopoShapePlugin:
 
         self.action = QAction(QIcon(ICON), "TopoShape - Révéler le relief…", self.iface.mainWindow())
         self.action.setToolTip("TopoShape : révéler le relief d'un MNT SRTM")
-        self.action.triggered.connect(self.run)
+        self.action.setCheckable(True)
+        self.action.toggled.connect(self.toggle)
         self.toolbar = self.iface.addToolBar("TopoShape")
         self.toolbar.setObjectName("TopoShapeToolbar")
         self.toolbar.addAction(self.action)
@@ -67,19 +78,46 @@ class TopoShapePlugin:
             self.toolbar = None
             if self.dialog is not None:
                 self.dialog.preview.remove()
-                self.dialog.close()
+            if self.dock is not None:
+                self.iface.removeDockWidget(self.dock)
+                self.dock.deleteLater()
+            self.dock = None
             self.dialog = None
             self.action = None
         if self.provider is not None:
             QgsApplication.processingRegistry().removeProvider(self.provider)
             self.provider = None
 
-    def run(self):
-        from .dialog import ReliefDialog
+    def _ensure_dock(self):
+        if self.dock is None:
+            from .dialog import ReliefDialog
 
-        if self.dialog is None:
             self.dialog = ReliefDialog(self.iface)
-        self.dialog.refresh_layers()
-        self.dialog.show()
-        self.dialog.raise_()
-        self.dialog.activateWindow()
+            self.dock = QgsDockWidget("TopoShape - Révéler le relief", self.iface.mainWindow())
+            self.dock.setObjectName("TopoShapeDock")
+            self.dock.setWindowIcon(QIcon(ICON))
+            self.dock.setWidget(self.dialog)
+            self.dialog.dock = self.dock
+            self.iface.addDockWidget(_right_area(), self.dock)
+            self.dock.visibilityChanged.connect(self._sync_action)
+        return self.dock
+
+    def _sync_action(self, visible):
+        if self.action is not None:
+            self.action.blockSignals(True)
+            self.action.setChecked(bool(visible))
+            self.action.blockSignals(False)
+
+    def toggle(self, checked):
+        dock = self._ensure_dock()
+        if checked:
+            self.dialog.refresh_layers()
+            dock.show()
+            dock.raise_()
+        else:
+            dock.hide()
+
+    def run(self):
+        """Affiche le panneau lateral (utilise aussi par les tests)."""
+        self.action.setChecked(True)
+        self.toggle(True)

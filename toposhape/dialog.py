@@ -12,7 +12,7 @@ from qgis.gui import QgsCollapsibleGroupBox, QgsDoubleSpinBox, QgsFileWidget
 from qgis.PyQt.QtCore import Qt, QUrl, pyqtSignal
 from qgis.PyQt.QtGui import QBrush, QColor, QDesktopServices, QIcon, QLinearGradient, QPainter, QPixmap
 from qgis.PyQt.QtWidgets import (
-    QCheckBox, QComboBox, QDialog, QFileDialog, QHBoxLayout, QLabel, QLineEdit, QMenu,
+    QCheckBox, QComboBox, QFileDialog, QHBoxLayout, QLabel, QLineEdit, QMenu,
     QProgressBar, QPushButton, QScrollArea, QSlider, QTabWidget, QTextEdit, QToolButton,
     QVBoxLayout, QWidget,
 )
@@ -100,16 +100,19 @@ def _spin(lo, hi, value, decimals=1, step=1.0):
     return w
 
 
-class ReliefDialog(QDialog):
+class ReliefDialog(QWidget):
+    """Panneau TopoShape, heberge dans un QgsDockWidget ancre a droite de la fenetre QGIS."""
+
     def __init__(self, iface, parent=None):
-        super().__init__(parent or iface.mainWindow())
+        super().__init__(parent)
+        self.dock = None   # renseigne par le plugin
         self.iface = iface
         self._skipped = 0
         self._task = None
         self._t0 = 0.0
         self.setWindowTitle("TopoShape - Révéler le relief")
         self.setWindowIcon(QIcon(ICON))
-        self.setMinimumSize(640, 560)
+        self.setMinimumWidth(360)
         self.preview = LivePreview(iface, self)
         self._build()
         self.refresh_layers()
@@ -128,6 +131,7 @@ class ReliefDialog(QDialog):
         # ---- onglet Parametres (zone defilante, libelle au-dessus de chaque champ)
         scroll = QScrollArea()
         scroll.setWidgetResizable(True)
+        scroll.setHorizontalScrollBarPolicy(Qt.ScrollBarPolicy.ScrollBarAlwaysOff)
         page = QWidget()
         scroll.setWidget(page)
         v = QVBoxLayout(page)
@@ -217,7 +221,7 @@ class ReliefDialog(QDialog):
         self._label("Nom de la couche", v)
         self.txt_name = QLineEdit()
         v.addWidget(self.txt_name)
-        self.chk_open = QCheckBox("Ouvrir le fichier en sortie après l'exécution de l'algorithme")
+        self.chk_open = QCheckBox("Ouvrir le fichier en sortie après l'exécution")
         self.chk_open.setChecked(True)
         v.addWidget(self.chk_open)
         v.addStretch(1)
@@ -370,9 +374,16 @@ class ReliefDialog(QDialog):
         super().showEvent(event)
         self._live_sync()
 
-    def done(self, result):
-        self.preview.stop()
-        super().done(result)
+    def hideEvent(self, event):  # noqa: N802
+        self.preview.stop()   # panneau masque / ferme : l'apercu est desactive
+        super().hideEvent(event)
+
+    def reject(self):
+        """Bouton Fermer : masque le panneau."""
+        if self.dock is not None:
+            self.dock.hide()
+        else:
+            self.hide()
 
     def _on_level_changed(self, *_):
         self._update_name()

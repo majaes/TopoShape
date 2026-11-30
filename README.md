@@ -25,7 +25,7 @@ Le script copie `toposhape/` dans les profils `QGIS3` et `QGIS4`. Redémarrer QG
 
 ## Utilisation
 
-Ouvrir l'interface par le bouton de la barre d'outils **TopoShape**, le menu **Raster ▸ TopoShape**
+Ouvrir le panneau latéral (ancré à droite, comme les autres extensions) par le bouton de la barre d'outils **TopoShape**, le menu **Raster ▸ TopoShape**
 ou **Extensions ▸ TopoShape**.
 
 1. **Couche en entrée** : la liste ne propose que les rasters SRTM chargés dans QGIS (1 bande, altitudes

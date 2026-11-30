@@ -63,7 +63,7 @@ def start_relief_task(iface, src, params, dst, layer_name, load=True, on_progres
     if temporary:
         folder = os.path.join(temp_root(), "toposhape")
         os.makedirs(folder, exist_ok=True)
-        dst = os.path.join(folder, "relief_%d.tif" % int(time.time() * 1000))
+        dst = os.path.join(folder, "relief_%d_%d.tif" % (os.getpid(), int(time.time() * 1000)))
     task = ReliefTask(src, params, dst, layer_name)
 
     def done(ok, text, level, duration=6):

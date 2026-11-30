@@ -37,7 +37,7 @@ Ouvrir le panneau latéral (ancré à droite, comme les autres extensions) par l
 
 **Aperçu en temps réel** : la case « Aperçu en temps réel » (cochée par défaut) crée une couche « … (aperçu) » calculée sur la zone visible de la carte. Elle se met à jour à chaque déplacement des curseurs, changement de niveau, de mode ou de palette, et à chaque zoom ou déplacement de la carte. « Exécuter » calcule l'image complète (la couche d'aperçu est alors désactivée, mais reste dans les couches).
 
-**Légende d'altitude** : en mode couleur, la couche générée (et l'aperçu) porte une barre de couleurs continue (altitudes minimale et maximale de la palette). Elle s'affiche dans le panneau Couches et dans l'objet « Légende » d'une mise en page. Elle n'est pas enregistrée dans le projet QGIS. Désélectionner la couche dans le panneau supprime la couche virtuelle d'aperçu.
+**Légende d'altitude** : en mode couleur, la couche générée (et l'aperçu) porte une barre de couleurs continue (altitudes minimale et maximale de la palette). Elle s'affiche dans le panneau Couches et dans l'objet « Légende » d'une mise en page. Elle n'est pas enregistrée dans le projet QGIS. Désélectionner la couche dans le panneau supprime la couche virtuelle d'aperçu. Le bouton « Exporter la légende (image) » enregistre la barre de couleurs (avec les altitudes des paliers) en PNG ou JPEG.
 
 Le calcul tourne en arrière-plan (progression et annulation dans la barre de tâches de QGIS).
 Sortie : GeoTIFF 8 bits (valeurs 1–255, 0 = pas de donnée).
@@ -62,3 +62,11 @@ install.ps1      installation locale dans les profils QGIS
 ## Licence
 
 Distribué sous licence [GNU GPL v3](LICENSE) ou ultérieure.
+
+## Fichiers temporaires
+
+Les couches temporaires (aperçu, sortie sans chemin) sont des GeoTIFF écrits dans `<TEMP>/toposhape`. Ce dossier est
+nettoyé automatiquement : fichiers de la session supprimés à la **fermeture de QGIS** et à la **désactivation ou
+suppression du plugin** (les couches temporaires correspondantes sont alors retirées du projet), restes des sessions
+précédentes supprimés au **démarrage**. Les fichiers d'une autre instance de QGIS ouverte ne sont pas touchés. Pour
+conserver un résultat, renseignez un chemin dans « Relief révélé ».

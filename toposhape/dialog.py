@@ -9,7 +9,7 @@ import os
 import re
 import time
 
-from qgis.core import QgsApplication, QgsIconUtils, QgsProject, QgsRasterLayer
+from qgis.core import Qgis, QgsApplication, QgsIconUtils, QgsProject, QgsRasterLayer
 from qgis.gui import QgsCollapsibleGroupBox, QgsDoubleSpinBox, QgsFileWidget
 from qgis.PyQt.QtCore import Qt, QUrl, pyqtSignal
 from qgis.PyQt.QtGui import QBrush, QColor, QDesktopServices, QIcon, QLinearGradient, QPainter, QPixmap
@@ -28,6 +28,13 @@ PLACEHOLDER = "Sélectionner une couche SRTM…"
 TOOLTIP_ROLE = 3  # Qt.ToolTipRole (meme valeur en Qt5 et Qt6)
 ALG_ID = "toposhape:revealrelief"
 ICON = os.path.join(os.path.dirname(__file__), "icon.svg")
+
+def _msg_level(name):
+    try:
+        return getattr(Qgis.MessageLevel, name)
+    except AttributeError:
+        return getattr(Qgis, name)
+
 
 def _storage_save():
     try:
@@ -202,6 +209,10 @@ class ReliefDialog(QWidget):
         self._label("Palette d'altitude", pv)
         self.palette = PaletteEditor()
         pv.addWidget(self.palette)
+        self.btn_legend = QPushButton("Exporter la légende (image)…")
+        self.btn_legend.setToolTip("Enregistre la barre de couleurs d'altitude en image PNG ou JPEG")
+        self.btn_legend.clicked.connect(self.export_legend)
+        pv.addWidget(self.btn_legend)
         v.addWidget(self.box_palette)
 
         # ---- reglages d'image (luminosite, saturation, contraste, gamma, inversion)
@@ -537,6 +548,23 @@ class ReliefDialog(QWidget):
             self.iface, d["path"], p, self.output_path(), name, load=self.chk_open.isChecked(),
             on_progress=lambda v: self.bar.setValue(int(v)), on_done=self._finished)
         self._update_run_state()
+
+    def export_legend(self):
+        """Exporte la legende d'altitude (barre de couleurs + graduation) en image."""
+        from .legend import render_legend_image
+
+        d = self.current()
+        default = "%s_legende.png" % (d["name"] if d else "relief")
+        path, _ = QFileDialog.getSaveFileName(self, "Exporter la légende", default, "PNG (*.png);;JPEG (*.jpg *.jpeg)")
+        if not path:
+            return
+        if not path.lower().endswith((".png", ".jpg", ".jpeg")):
+            path += ".png"
+        img = render_legend_image(self.palette.stops(), core.ReliefParams().hypso)
+        if img.save(path):
+            self.iface.messageBar().pushMessage("TopoShape", "Légende exportée : %s" % path, duration=6)
+        else:
+            self.iface.messageBar().pushMessage("TopoShape", "Échec de l'export de la légende.", level=_msg_level("Warning"))
 
     def save_log(self):
         path, _ = QFileDialog.getSaveFileName(self, "Enregistrer le journal", "journal_topo.txt", "Texte (*.txt)")

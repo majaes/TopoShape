@@ -7,7 +7,7 @@ import os
 
 from qgis.core import QgsApplication, QgsProcessingProvider
 from qgis.gui import QgsDockWidget
-from qgis.PyQt.QtCore import Qt
+from qgis.PyQt.QtCore import QTimer, Qt
 from qgis.PyQt.QtGui import QIcon
 
 try:  # Qt6 : QAction est dans QtGui ; Qt5 : dans QtWidgets
@@ -15,6 +15,7 @@ try:  # Qt6 : QAction est dans QtGui ; Qt5 : dans QtWidgets
 except ImportError:  # pragma: no cover
     from qgis.PyQt.QtWidgets import QAction
 
+from . import tempclean
 from .algorithm import ReliefRevealAlgorithm
 
 HERE = os.path.dirname(__file__)
@@ -58,6 +59,10 @@ class TopoShapePlugin:
     def initGui(self):
         self.provider = TopoShapeProvider()
         QgsApplication.processingRegistry().addProvider(self.provider)
+        # nettoyage du dossier temporaire : restes des sessions precedentes au demarrage,
+        # fichiers de cette session a la fermeture de QGIS ou a la desactivation du plugin
+        QTimer.singleShot(3000, tempclean.cleanup)
+        QgsApplication.instance().aboutToQuit.connect(self._clean_temp)
 
         self.action = QAction(QIcon(ICON), "TopoShape", self.iface.mainWindow())
         self.action.setToolTip("TopoShape - Révéler le relief d'un MNT SRTM")
@@ -88,6 +93,19 @@ class TopoShapePlugin:
         if self.provider is not None:
             QgsApplication.processingRegistry().removeProvider(self.provider)
             self.provider = None
+        try:
+            QgsApplication.instance().aboutToQuit.disconnect(self._clean_temp)
+        except (TypeError, RuntimeError):
+            pass
+        self._clean_temp()
+
+    def _clean_temp(self):
+        """Retire du projet les couches temporaires du plugin puis supprime le dossier temporaire."""
+        try:
+            tempclean.release_project_layers()
+            tempclean.cleanup()
+        except Exception:  # noqa: BLE001  (ne jamais empecher la fermeture de QGIS)
+            pass
 
     def _ensure_dock(self):
         if self.dock is None:

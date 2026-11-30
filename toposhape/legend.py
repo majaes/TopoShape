@@ -51,3 +51,42 @@ def apply_legend(layer, params):
     else:
         layer.setLegend(QgsMapLayerLegend.defaultRasterLegend(layer))
     layer.triggerRepaint()
+
+
+def render_legend_image(stops, hypso, title="Altitude (m)", width=380, height=720):
+    """Barre de couleurs verticale avec graduation (altitudes des paliers) -> QImage (fond blanc)."""
+    from qgis.PyQt.QtCore import QPointF, QRectF, Qt
+    from qgis.PyQt.QtGui import QFont, QImage, QLinearGradient, QPainter, QPen
+
+    pts = sorted(stops, key=lambda s: s[0])
+    vmin, vmax = pts[0][0], pts[-1][0]
+    span = max(vmax - vmin, 1e-6)
+    img = QImage(width, height, QImage.Format.Format_ARGB32)
+    img.fill(QColor("white"))
+    p = QPainter(img)
+    p.setRenderHint(QPainter.RenderHint.Antialiasing, True)
+    p.setRenderHint(QPainter.RenderHint.TextAntialiasing, True)
+    font = QFont()
+    font.setPixelSize(22)
+    p.setFont(font)
+    p.setPen(QColor("black"))
+    p.drawText(QPointF(24, 40), title)
+
+    top, bottom, x0, bw = 70, height - 40, 24, 64
+    grad = QLinearGradient(0, top, 0, bottom)          # haut = altitude maximale
+    for v, c in pts:
+        grad.setColorAt(1.0 - (v - vmin) / span, _legend_color(c, hypso))
+    p.fillRect(QRectF(x0, top, bw, bottom - top), grad)
+    p.setPen(QPen(QColor(90, 90, 90), 1.5))
+    p.drawRect(QRectF(x0, top, bw, bottom - top))
+
+    p.setPen(QColor(20, 20, 20))
+    last_y = None
+    for v, _c in sorted(pts, key=lambda s: -s[0]):     # de haut en bas, sans chevauchement des etiquettes
+        y = bottom - (v - vmin) / span * (bottom - top)
+        p.drawLine(QPointF(x0 + bw, y), QPointF(x0 + bw + 10, y))
+        if last_y is None or abs(y - last_y) >= 26:
+            p.drawText(QPointF(x0 + bw + 18, y + 8), "%d m" % round(v))
+            last_y = y
+    p.end()
+    return img

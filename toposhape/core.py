@@ -1,4 +1,6 @@
 # -*- coding: utf-8 -*-
+# SPDX-License-Identifier: GPL-3.0-or-later
+# Copyright (C) 2026 ANABA MANGA
 """
 TopoShape - moteur de calcul (numpy + GDAL uniquement).
 
@@ -39,6 +41,18 @@ class ReliefParams:
     local_mix: float = 0.45      # 0 = ombrage seul ... 1 = relief local seul
     contrast: float = 1.15       # gain final
     tile_size: int = 1536
+
+
+LEVELS = {
+    "faible": dict(detail_radius=12.0, local_mix=0.25, contrast=0.9, smooth=1.5),
+    "moyen": dict(detail_radius=6.0, local_mix=0.45, contrast=1.15, smooth=0.0),
+    "rugueux": dict(detail_radius=3.0, local_mix=0.65, contrast=1.5, smooth=0.0),
+}
+
+
+def params_for_level(level, band=1):
+    """Parametres predefinis : 'faible' (relief doux), 'moyen', 'rugueux' (micro-relief marque)."""
+    return ReliefParams(band=band, **LEVELS[level])
 
 
 # --------------------------------------------------------------------------- #

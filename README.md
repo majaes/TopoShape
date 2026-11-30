@@ -1,2 +1,59 @@
 # TopoShape
 
+Plugin QGIS qui révèle le relief des MNT (SRTM ou autre) : ombrage multidirectionnel
+combiné à un relief local normalisé, pour faire ressortir talwegs, crêtes, méandres
+et rebords, même en zone plate.
+
+- Compatible **QGIS 3.44+ (Qt5)** et **QGIS 4.x (Qt6)** — testé sur 3.44.15 et 4.0.1
+- Calcul en numpy + GDAL uniquement (pas de scipy)
+- Traitement par tuiles : adapté aux très grands rasters
+- Gère les MNT en UTM comme en degrés (WGS84)
+
+## Installation
+
+**Depuis un ZIP** : créer `toposhape.zip` (dossier `toposhape/` à la racine de l'archive),
+puis dans QGIS : *Extensions ▸ Installer/Gérer les extensions ▸ Installer depuis un ZIP*.
+
+**Depuis les sources (Windows)** :
+
+```powershell
+powershell -ExecutionPolicy Bypass -File install.ps1
+```
+
+Le script copie `toposhape/` dans les profils `QGIS3` et `QGIS4`. Redémarrer QGIS, puis activer
+*TopoShape* dans le gestionnaire d'extensions.
+
+## Utilisation
+
+Ouvrir l'interface par le bouton de la barre d'outils **TopoShape**, le menu **Raster ▸ TopoShape**
+ou **Extensions ▸ TopoShape**.
+
+1. **MNT SRTM** : la liste ne propose que les rasters SRTM chargés dans QGIS (1 bande, altitudes
+   plausibles, pixel de 10 à 200 m). Le bouton « … » permet d'en choisir un sur le disque.
+2. **Niveau de détail** : *Faible* (relief doux), *Moyen* (équilibré), *Rugueux* (micro-relief marqué).
+3. **Sortie** : nom de fichier GeoTIFF optionnel. Sans chemin, une couche temporaire est créée et ajoutée
+   au projet ; le nom de la couche est modifiable.
+
+Le calcul tourne en arrière-plan (progression et annulation dans la barre de tâches de QGIS).
+Sortie : GeoTIFF 8 bits (valeurs 1–255, 0 = pas de donnée).
+
+Les réglages fins (azimut, altitude du soleil, dispersion, lissage, contraste…) restent disponibles dans la
+boîte à outils **Traitement ▸ TopoShape ▸ Relief ▸ Révéler le relief (SRTM)**.
+
+## Structure
+
+```
+toposhape/
+  core.py        moteur de calcul (numpy + GDAL, sans dépendance QGIS)
+  algorithm.py   algorithme Traitement
+  plugin.py      fournisseur, menu et barre d'outils
+  dialog.py      interface (sélecteur SRTM, niveau de détail, sortie)
+  detect.py      détection des rasters SRTM
+  runner.py      calcul en arrière-plan (QgsTask) et ajout de la couche
+  metadata.txt   métadonnées du plugin
+install.ps1      installation locale dans les profils QGIS
+```
+
+## Licence
+
+Distribué sous licence [GNU GPL v3](LICENSE) ou ultérieure.

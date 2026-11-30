@@ -1,4 +1,6 @@
 # -*- coding: utf-8 -*-
+# SPDX-License-Identifier: GPL-3.0-or-later
+# Copyright (C) 2026 ANABA MANGA
 """Algorithme Traitement : revelation du relief SRTM (compatible QGIS 3.x / 4.x)."""
 
 from qgis.core import (
@@ -40,20 +42,23 @@ def _stretch_algo():
         return QgsContrastEnhancement.StretchToMinimumMaximum
 
 
-class _GrayStyler(QgsProcessingLayerPostProcessorInterface):
-    """Applique un rendu gris fixe 1-255 a la couche produite."""
+def apply_gray_style(layer):
+    """Rendu gris fixe 1-255 (0 = pas de donnee)."""
+    if not isinstance(layer, QgsRasterLayer) or not layer.isValid():
+        return
+    renderer = QgsSingleBandGrayRenderer(layer.dataProvider(), 1)
+    ce = QgsContrastEnhancement(layer.dataProvider().dataType(1))
+    ce.setMinimumValue(1)
+    ce.setMaximumValue(255)
+    ce.setContrastEnhancementAlgorithm(_stretch_algo())
+    renderer.setContrastEnhancement(ce)
+    layer.setRenderer(renderer)
+    layer.triggerRepaint()
 
+
+class _GrayStyler(QgsProcessingLayerPostProcessorInterface):
     def postProcessLayer(self, layer, context, feedback):
-        if not isinstance(layer, QgsRasterLayer) or not layer.isValid():
-            return
-        renderer = QgsSingleBandGrayRenderer(layer.dataProvider(), 1)
-        ce = QgsContrastEnhancement(layer.dataProvider().dataType(1))
-        ce.setMinimumValue(1)
-        ce.setMaximumValue(255)
-        ce.setContrastEnhancementAlgorithm(_stretch_algo())
-        renderer.setContrastEnhancement(ce)
-        layer.setRenderer(renderer)
-        layer.triggerRepaint()
+        apply_gray_style(layer)
 
 
 _styler_keepalive = None  # le post-processeur doit survivre a processAlgorithm

@@ -1,0 +1,15 @@
+# Python
+__pycache__/
+*.py[cod]
+
+# Fichiers générés / locaux
+toposhape.zip
+*.tif
+*.tif.aux.xml
+*.ovr
+.claude/
+
+# Éditeurs / OS
+.vscode/
+.idea/
+Thumbs.db

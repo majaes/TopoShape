@@ -1,9 +1,11 @@
 # -*- coding: utf-8 -*-
+# SPDX-License-Identifier: GPL-3.0-or-later
+# Copyright (C) 2026 ANABA MANGA
 """Plugin TopoShape : fournisseur Traitement + action menu Raster / barre d'outils."""
 
 import os
 
-from qgis.core import QgsApplication, QgsProcessingProvider, QgsRasterLayer
+from qgis.core import QgsApplication, QgsProcessingProvider
 from qgis.PyQt.QtGui import QIcon
 
 try:  # Qt6 : QAction est dans QtGui ; Qt5 : dans QtWidgets
@@ -40,6 +42,8 @@ class TopoShapePlugin:
         self.iface = iface
         self.provider = None
         self.action = None
+        self.toolbar = None
+        self.dialog = None
 
     def initGui(self):
         self.provider = TopoShapeProvider()
@@ -48,23 +52,31 @@ class TopoShapePlugin:
         self.action = QAction(QIcon(ICON), "Révéler le relief (SRTM)…", self.iface.mainWindow())
         self.action.setToolTip("TopoShape : révéler le relief d'un MNT SRTM")
         self.action.triggered.connect(self.run)
-        self.iface.addRasterToolBarIcon(self.action)
+        self.toolbar = self.iface.addToolBar("TopoShape")
+        self.toolbar.setObjectName("TopoShapeToolbar")
+        self.toolbar.addAction(self.action)
         self.iface.addPluginToRasterMenu("TopoShape", self.action)
+        self.iface.addPluginToMenu("TopoShape", self.action)
 
     def unload(self):
         if self.action is not None:
             self.iface.removePluginRasterMenu("TopoShape", self.action)
-            self.iface.removeRasterToolBarIcon(self.action)
+            self.iface.removePluginMenu("TopoShape", self.action)
+            self.toolbar.removeAction(self.action)
+            self.toolbar.deleteLater()
+            self.toolbar = None
+            self.dialog = None
             self.action = None
         if self.provider is not None:
             QgsApplication.processingRegistry().removeProvider(self.provider)
             self.provider = None
 
     def run(self):
-        import processing
+        from .dialog import ReliefDialog
 
-        params = {}
-        layer = self.iface.activeLayer()
-        if isinstance(layer, QgsRasterLayer):
-            params["INPUT"] = layer.id()
-        processing.execAlgorithmDialog(ALG_ID, params)
+        if self.dialog is None:
+            self.dialog = ReliefDialog(self.iface)
+        self.dialog.refresh_layers()
+        self.dialog.show()
+        self.dialog.raise_()
+        self.dialog.activateWindow()

@@ -589,7 +589,8 @@ class ReliefDialog(QWidget):
             return "relief"
         base = d["name"]
         pat = re.compile(r"^%s_shape(\d+)$" % re.escape(base))
-        used = [int(m.group(1)) for m in (pat.match(l.name()) for l in QgsProject.instance().mapLayers().values()) if m]
+        names = (lyr.name() for lyr in QgsProject.instance().mapLayers().values())
+        used = [int(m.group(1)) for m in (pat.match(n) for n in names) if m]
         return "%s_shape%02d" % (base, (max(used) + 1) if used else 1)
 
     def _update_name(self):
@@ -661,8 +662,8 @@ class ReliefDialog(QWidget):
             "band", "tile_size", "mode", "color_mix", "palette", "relief_gain", "tint", "hypso", "zmin", "zmax",
             "palette_stops")
         skip = skip + ("palette", "zmin", "zmax", "palette_stops")
-        self._log(tr("Parameters: %s") % ", ".join("%s=%s" % (k, v) for k, v in dataclasses.asdict(p).items()
-                                                    if k not in skip))
+        self._log(tr("Parameters: %s") % ", ".join(
+            "%s=%s" % (k, v) for k, v in dataclasses.asdict(p).items() if k not in skip))
         self._log(tr("Output: %s") % (self.output_path() or tr("[temporary file]")))
         self._log(tr("Running…"))
         self.tabs.setCurrentIndex(1)

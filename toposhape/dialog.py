@@ -205,9 +205,6 @@ class ReliefDialog(QWidget):
 
         # language toggle (above the input layer section)
         lang_row = QHBoxLayout()
-        self.lbl_lang = QLabel()
-        self._t(self.lbl_lang.setText, "Language")
-        lang_row.addWidget(self.lbl_lang)
         lang_row.addStretch(1)
         self.btn_en, self.btn_fr = QPushButton("EN"), QPushButton("FR")
         group = QButtonGroup(self)

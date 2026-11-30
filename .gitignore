@@ -16,3 +16,4 @@ Thumbs.db
 
 # Build output
 dist/
+.opened_after_install

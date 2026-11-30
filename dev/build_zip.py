@@ -27,7 +27,7 @@ def main():
         for folder, dirs, files in os.walk(PLUGIN):
             dirs[:] = [d for d in dirs if d != "__pycache__"]
             for name in sorted(files):
-                if name.endswith((".pyc", ".pyo")):
+                if name.endswith((".pyc", ".pyo")) or name == ".opened_after_install":
                     continue
                 full = os.path.join(folder, name)
                 z.write(full, os.path.join("toposhape", os.path.relpath(full, PLUGIN)).replace(os.sep, "/"))

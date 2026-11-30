@@ -57,7 +57,6 @@ def tr(text):
 
 FR = {
     # --- panneau : en-tête, onglets, boutons
-    "Language": "Langue",
     "Settings": "Paramètres",
     "Log": "Journal",
     "About": "À propos",

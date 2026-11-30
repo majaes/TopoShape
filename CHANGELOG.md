@@ -3,6 +3,13 @@
 All notable changes to TopoShape are documented here. The format follows
 [Keep a Changelog](https://keepachangelog.com/) and the project uses [semantic versioning](https://semver.org/).
 
+## [Unreleased]
+
+### Changed
+- The panel opens automatically once right after the plugin is installed or updated (marker file in the plugin folder;
+  a reinstall opens it again, normal QGIS starts do not).
+- The “Language” text next to the EN | FR toggle is removed.
+
 ## [0.9.1] - 2026-11-30
 
 ### Added

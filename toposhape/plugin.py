@@ -5,7 +5,7 @@
 
 import os
 
-from qgis.core import QgsApplication, QgsProcessingProvider
+from qgis.core import QgsApplication, QgsProcessingProvider, QgsSettings
 from qgis.gui import QgsDockWidget
 from qgis.PyQt.QtCore import QTimer, Qt
 from qgis.PyQt.QtGui import QIcon
@@ -76,6 +76,27 @@ class TopoShapePlugin:
         # Entrees directes (sans sous-menu) dans Extensions et Raster
         self.iface.pluginMenu().addAction(self.action)
         self.iface.rasterMenu().addAction(self.action)
+        # right after an installation or an update, open the panel once (QGIS has just activated the plugin)
+        QTimer.singleShot(1200, self._open_after_install)
+
+    def _open_after_install(self):
+        """Opens the panel the first time the plugin runs after being installed (marker file in the plugin folder,
+        which disappears when the plugin is removed or replaced, so a reinstall opens it again)."""
+        if self.action is None:
+            return
+        marker = os.path.join(HERE, ".opened_after_install")
+        settings_key = "TopoShape/openedAfterInstall"
+        if os.path.exists(marker):
+            return
+        try:
+            with open(marker, "w", encoding="utf8") as f:
+                f.write("1")
+        except OSError:   # read-only plugin folder: remember it in the QGIS settings instead
+            settings = QgsSettings()
+            if settings.value(settings_key, False, type=bool):
+                return
+            settings.setValue(settings_key, True)
+        self.action.setChecked(True)   # shows the docked panel
 
     def unload(self):
         i18n.remove_listener(self._retranslate)

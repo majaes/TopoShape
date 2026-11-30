@@ -10,6 +10,7 @@ from qgis.core import (
     QgsProcessingException,
     QgsProcessingLayerPostProcessorInterface,
     QgsProcessingParameterBand,
+    QgsProcessingParameterBoolean,
     QgsProcessingParameterDefinition,
     QgsProcessingParameterEnum,
     QgsProcessingParameterNumber,
@@ -103,6 +104,11 @@ class ReliefRevealAlgorithm(QgsProcessingAlgorithm):
     CONTRAST = "CONTRAST"
     MODE = "MODE"
     PALETTE = "PALETTE"
+    BRIGHTNESS = "BRIGHTNESS"
+    IMG_CONTRAST = "IMG_CONTRAST"
+    SATURATION = "SATURATION"
+    GAMMA = "GAMMA"
+    INVERT = "INVERT"
     PALETTE_STOPS = "PALETTE_STOPS"
     COLOR_MIX = "COLOR_MIX"
     RELIEF_GAIN = "RELIEF_GAIN"
@@ -176,6 +182,11 @@ class ReliefRevealAlgorithm(QgsProcessingAlgorithm):
         self.addParameter(QgsProcessingParameterEnum(
             self.PALETTE, "Palette de couleurs (mode couleur)",
             [v[0] for v in core.PALETTES.values()], False, 0))
+        num(self.BRIGHTNESS, "Luminosité (-100 à 100)", 0.0, -100.0, 100.0)
+        num(self.IMG_CONTRAST, "Contraste de l'image (-100 à 100)", 0.0, -100.0, 100.0)
+        num(self.SATURATION, "Saturation (-100 à 100, mode couleur)", 0.0, -100.0, 100.0)
+        num(self.GAMMA, "Gamma", 1.0, 0.1, 10.0)
+        self.addParameter(QgsProcessingParameterBoolean(self.INVERT, "Inverser les couleurs", False))
         stops = QgsProcessingParameterString(
             self.PALETTE_STOPS, "Palette personnalisée (JSON [[altitude_m, [r, v, b]], ...], 0-1 ; mode couleur)",
             "", False, True)
@@ -207,6 +218,11 @@ class ReliefRevealAlgorithm(QgsProcessingAlgorithm):
             contrast=self.parameterAsDouble(parameters, self.CONTRAST, context),
             mode="couleur" if self.parameterAsEnum(parameters, self.MODE, context) == 1 else "gris",
             palette=list(core.PALETTES)[self.parameterAsEnum(parameters, self.PALETTE, context)],
+            brightness=self.parameterAsDouble(parameters, self.BRIGHTNESS, context),
+            img_contrast=self.parameterAsDouble(parameters, self.IMG_CONTRAST, context),
+            saturation=self.parameterAsDouble(parameters, self.SATURATION, context),
+            gamma=self.parameterAsDouble(parameters, self.GAMMA, context),
+            invert=self.parameterAsBool(parameters, self.INVERT, context),
             palette_stops=_parse_stops(self.parameterAsString(parameters, self.PALETTE_STOPS, context)),
             color_mix=self.parameterAsDouble(parameters, self.COLOR_MIX, context),
             relief_gain=self.parameterAsDouble(parameters, self.RELIEF_GAIN, context),

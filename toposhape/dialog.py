@@ -13,7 +13,7 @@ from qgis.gui import QgsCollapsibleGroupBox, QgsDoubleSpinBox, QgsFileWidget
 from qgis.PyQt.QtCore import Qt, QUrl, pyqtSignal
 from qgis.PyQt.QtGui import QBrush, QColor, QDesktopServices, QIcon, QLinearGradient, QPainter, QPixmap
 from qgis.PyQt.QtWidgets import (
-    QCheckBox, QComboBox, QFileDialog, QHBoxLayout, QLabel, QLineEdit, QMenu,
+    QCheckBox, QComboBox, QFileDialog, QFormLayout, QHBoxLayout, QLabel, QLineEdit, QMenu,
     QProgressBar, QPushButton, QScrollArea, QSlider, QTabWidget, QTextEdit, QToolButton,
     QVBoxLayout, QWidget,
 )
@@ -178,17 +178,18 @@ class ReliefDialog(QWidget):
         pv.addWidget(self.palette)
         v.addWidget(self.box_palette)
 
-        # ---- reglages couleur (visibles uniquement en mode couleur)
-        self.grp_color = QgsCollapsibleGroupBox("Réglages couleur")
-        cv = QVBoxLayout(self.grp_color)
-        self.sp_gain = LabeledSlider(0.0, 2.0, 0.8, 2, 0.05)
-        self.sp_tint = LabeledSlider(0.0, 1.0, 0.6, 2, 0.05)
-        self.sp_hypso = LabeledSlider(0.0, 1.0, 0.85, 2, 0.05)
-        for text, w in (("Intensité du relief", self.sp_gain),
-                        ("Teinte chaude (éclairé) / froide (ombre)", self.sp_tint),
-                        ("Intensité de la couleur d'altitude", self.sp_hypso)):
-            self._label(text, cv)
-            cv.addWidget(w)
+        # ---- reglages d'image (luminosite, saturation, contraste, gamma, inversion)
+        self.grp_color = QgsCollapsibleGroupBox("Réglages de l'image")
+        cv = QFormLayout(self.grp_color)
+        self.sl_bright = LabeledSlider(-100, 100, 0, 0, 1)
+        self.sl_sat = LabeledSlider(-100, 100, 0, 0, 1)
+        self.sl_contrast = LabeledSlider(-100, 100, 0, 0, 1)
+        self.sl_gamma = LabeledSlider(0.1, 10.0, 1.0, 1, 0.1)
+        for text, w in (("Luminosité", self.sl_bright), ("Saturation", self.sl_sat),
+                        ("Contraste", self.sl_contrast), ("Gamma", self.sl_gamma)):
+            cv.addRow(text, w)
+        self.chk_invert = QCheckBox("inverser les couleurs")
+        cv.addRow("", self.chk_invert)
         v.addWidget(self.grp_color)
 
         # ---- parametres avances (repliables, comme dans QGIS)
@@ -199,12 +200,10 @@ class ReliefDialog(QWidget):
         self.sp_alt = LabeledSlider(5, 85, 40, 0, 1, "°")
         self.sp_spread = LabeledSlider(0, 180, 90, 0, 1, "°")
         self.sp_z = LabeledSlider(0.1, 20, 1.0, 1, 0.1, " ×")
-        self.sp_smooth = LabeledSlider(0, 10, 0, 1, 0.5, " px")
         for text, w in (("Orientation de l'éclairage (°)", self.sp_az),
                         ("Altitude de l'éclairage (°)", self.sp_alt),
                         ("Dispersion de l'éclairage (°, 0 = ombrage classique)", self.sp_spread),
-                        ("Facteur Z (exagération verticale)", self.sp_z),
-                        ("Lissage supplémentaire (pixels, 0 = aucun)", self.sp_smooth)):
+                        ("Facteur Z (exagération verticale)", self.sp_z)):
             self._label(text, av)
             av.addWidget(w)
         v.addWidget(self.adv)
@@ -290,8 +289,8 @@ class ReliefDialog(QWidget):
         self.chk_live.toggled.connect(self._live_sync)
         for sig in (self.sl_detail.valueChanged, self.sl_color.valueChanged, self.palette.changed,
                     self.sp_az.valueChanged, self.sp_alt.valueChanged, self.sp_spread.valueChanged,
-                    self.sp_z.valueChanged, self.sp_smooth.valueChanged, self.sp_gain.valueChanged,
-                    self.sp_tint.valueChanged, self.sp_hypso.valueChanged):
+                    self.sp_z.valueChanged, self.sl_bright.valueChanged, self.sl_sat.valueChanged,
+                    self.sl_contrast.valueChanged, self.sl_gamma.valueChanged, self.chk_invert.toggled):
             sig.connect(self._live_request)
         self._on_level_changed()
         self._on_mode_changed()
@@ -385,9 +384,10 @@ class ReliefDialog(QWidget):
 
     def _reset_settings(self, path):
         """Reinitialise tous les reglages (curseurs, palette adaptee a la plage d'altitudes du MNT, sortie)."""
-        for w in (self.sl_detail, self.sl_color, self.sp_gain, self.sp_tint, self.sp_hypso,
-                  self.sp_az, self.sp_alt, self.sp_spread, self.sp_z, self.sp_smooth):
+        for w in (self.sl_detail, self.sl_color, self.sl_bright, self.sl_sat, self.sl_contrast, self.sl_gamma,
+                  self.sp_az, self.sp_alt, self.sp_spread, self.sp_z):
             w.reset()
+        self.chk_invert.setChecked(False)
         self.out.setFilePath("")
         self.chk_open.setChecked(True)
         self.palette.reset()
@@ -437,7 +437,6 @@ class ReliefDialog(QWidget):
 
     def _on_mode_changed(self, *_):
         color = self.sl_color.value() > 0
-        self.grp_color.setVisible(color)
         self.box_palette.setVisible(color)
         self._update_name()
 
@@ -464,13 +463,14 @@ class ReliefDialog(QWidget):
         p.altitude = self.sp_alt.value()
         p.spread = self.sp_spread.value()
         p.z_factor = self.sp_z.value()
-        p.smooth += self.sp_smooth.value()   # lissage du niveau de detail + lissage supplementaire
         p.color_mix = self.sl_color.value() / 100.0
         p.mode = "couleur" if p.color_mix > 0 else "gris"
         p.palette_stops = self.palette.stops()
-        p.relief_gain = self.sp_gain.value()
-        p.tint = self.sp_tint.value()
-        p.hypso = self.sp_hypso.value()
+        p.brightness = self.sl_bright.value()
+        p.saturation = self.sl_sat.value()
+        p.img_contrast = self.sl_contrast.value()
+        p.gamma = self.sl_gamma.value()
+        p.invert = self.chk_invert.isChecked()
         return p
 
     def output_path(self):
@@ -488,11 +488,13 @@ class ReliefDialog(QWidget):
                 "    'LOCAL_MIX': %s, 'DETAIL_RADIUS': %s, 'ZFACTOR': %s,\n"
                 "    'SMOOTH': %s, 'CONTRAST': %s,\n"
                 "    'MODE': %d, 'COLOR_MIX': %s, 'RELIEF_GAIN': %s, 'TINT': %s, 'HYPSO': %s,\n"
+                "    'BRIGHTNESS': %s, 'IMG_CONTRAST': %s, 'SATURATION': %s, 'GAMMA': %s, 'INVERT': %s,\n"
                 "    'PALETTE_STOPS': %r,\n"
                 "    'OUTPUT': %r})" % (
                     ALG_ID, d["path"] if d else "", p.azimuth, p.altitude, p.spread, p.local_mix,
                     p.detail_radius, p.z_factor, p.smooth, p.contrast,
                     int(p.mode == "couleur"), p.color_mix, p.relief_gain, p.tint, p.hypso,
+                    p.brightness, p.img_contrast, p.saturation, p.gamma, p.invert,
                     json.dumps([[v, list(c)] for v, c in p.palette_stops]), out or "TEMPORARY_OUTPUT"))
 
     def copy_python(self):
@@ -509,7 +511,9 @@ class ReliefDialog(QWidget):
                   "CONTRAST": p.contrast, "MODE": int(p.mode == "couleur"),
                   "PALETTE_STOPS": json.dumps([[v, list(c)] for v, c in p.palette_stops]),
                   "COLOR_MIX": p.color_mix, "RELIEF_GAIN": p.relief_gain,
-                  "TINT": p.tint, "HYPSO": p.hypso}
+                  "TINT": p.tint, "HYPSO": p.hypso, "BRIGHTNESS": p.brightness,
+                  "IMG_CONTRAST": p.img_contrast, "SATURATION": p.saturation, "GAMMA": p.gamma,
+                  "INVERT": p.invert}
         if d:
             params["INPUT"] = d["path"]
         dlg = processing.createAlgorithmDialog(ALG_ID, params)

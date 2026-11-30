@@ -8,8 +8,8 @@ from qgis.gui import QgsColorButton, QgsColorRampButton, QgsDoubleSpinBox
 from qgis.PyQt.QtCore import pyqtSignal
 from qgis.PyQt.QtGui import QColor, QIcon
 from qgis.PyQt.QtWidgets import (
-    QAbstractItemView, QFileDialog, QHBoxLayout, QHeaderView, QMessageBox, QTableWidget,
-    QTableWidgetItem, QToolButton, QVBoxLayout, QWidget,
+    QAbstractItemView, QFileDialog, QHBoxLayout, QHeaderView, QMessageBox, QSizePolicy, QTableWidget,
+    QToolButton, QVBoxLayout, QWidget,
 )
 
 from . import core
@@ -61,10 +61,12 @@ class PaletteEditor(QWidget):
         lay.setContentsMargins(0, 0, 0, 0)
 
         self.ramp_btn = QgsColorRampButton()
-        lay.addWidget(self.ramp_btn)
+        self.ramp_btn.setSizePolicy(QSizePolicy.Policy.Expanding, QSizePolicy.Policy.Fixed)
+        self.ramp_btn.setMinimumHeight(28)
+        lay.addWidget(self.ramp_btn)   # occupe toute la largeur (colonnes Valeur + Couleur)
 
-        self.table = QTableWidget(0, 3)
-        self.table.setHorizontalHeaderLabels(["Valeur", "Couleur", "Étiquette"])
+        self.table = QTableWidget(0, 2)
+        self.table.setHorizontalHeaderLabels(["Valeur", "Couleur"])
         self.table.verticalHeader().setVisible(False)
         hh = self.table.horizontalHeader()
         hh.setSectionResizeMode(QHeaderView.ResizeMode.Stretch)
@@ -85,7 +87,6 @@ class PaletteEditor(QWidget):
         lay.addLayout(row)
 
         self.ramp_btn.colorRampChanged.connect(self._ramp_edited)
-        self.table.itemChanged.connect(self._label_edited)
         self.btn_add.clicked.connect(self.add_stop)
         self.btn_del.clicked.connect(self.remove_stop)
         self.btn_inv.clicked.connect(self.invert)
@@ -140,15 +141,15 @@ class PaletteEditor(QWidget):
         self._set_ramp(QgsGradientColorRamp(_rgb_to_color(pts[0][1]), _rgb_to_color(pts[-1][1]), False, mid))
 
     def _fill(self, items):
-        """items : [(valeur, QColor[, etiquette])] -> reconstruit la table."""
+        """items : [(valeur, QColor[, etiquette ignoree])] -> reconstruit la table."""
         self._busy = True
         self.table.setRowCount(0)
         for it in items:
-            self._append_row(it[0], it[1], None, it[2] if len(it) > 2 else None)
+            self._append_row(it[0], it[1])
         self._busy = False
         self.changed.emit()
 
-    def _append_row(self, value, color, index=None, label=None):
+    def _append_row(self, value, color, index=None):
         r = self.table.rowCount() if index is None else index
         self.table.insertRow(r)
         sp = QgsDoubleSpinBox()
@@ -159,10 +160,8 @@ class PaletteEditor(QWidget):
         btn = QgsColorButton()
         btn.setColor(color)
         btn.setAllowOpacity(False) if hasattr(btn, "setAllowOpacity") else None
-        item = QTableWidgetItem(label if label else "%d" % (int(value + 0.5) if value >= 0 else round(value)))
         self.table.setCellWidget(r, 0, sp)
         self.table.setCellWidget(r, 1, btn)
-        self.table.setItem(r, 2, item)
         sp.valueChanged.connect(lambda _v, s=sp: self._value_edited(s))
         btn.colorChanged.connect(lambda _c: self._stops_edited())
 
@@ -179,15 +178,7 @@ class PaletteEditor(QWidget):
     def _value_edited(self, spin):
         if self._busy:
             return
-        for r in range(self.table.rowCount()):
-            if self.table.cellWidget(r, 0) is spin:
-                self.table.blockSignals(True)
-                self.table.item(r, 2).setText("%d" % round(spin.value()))
-                self.table.blockSignals(False)
         self._stops_edited()
-
-    def _label_edited(self, *_):
-        pass   # l'etiquette est informative
 
     # --------------------------------------------------------------- boutons
     def add_stop(self):
@@ -226,9 +217,7 @@ class PaletteEditor(QWidget):
         """[(valeur, QColor, etiquette)] trie par valeur."""
         rows = []
         for r in range(self.table.rowCount()):
-            item = self.table.item(r, 2)
-            rows.append((float(self.table.cellWidget(r, 0).value()), self.table.cellWidget(r, 1).color(),
-                         item.text() if item is not None else ""))
+            rows.append((float(self.table.cellWidget(r, 0).value()), self.table.cellWidget(r, 1).color(), ""))
         return sorted(rows, key=lambda x: x[0])
 
     def save_file(self, path):

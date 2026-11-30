@@ -51,7 +51,13 @@ class ReliefParams:
     hypso: float = 0.85          # intensite de la couleur d'altitude
     zmin: float = None           # altitudes de la palette (None = automatique, percentiles 1-99)
     zmax: float = None
-    palette_stops: list = None   # [(altitude_m, (r, v, b) 0-1), ...] ; prioritaire sur `palette`
+    # --- reglages d'image (appliques apres le calcul, en gris comme en couleur)
+    brightness: float = 0.0      # -100..100
+    img_contrast: float = 0.0    # -100..100
+    saturation: float = 0.0      # -100..100
+    gamma: float = 1.0           # 0.1..10
+    invert: bool = False
+    palette_stops: list = None  # [(altitude_m, (r, v, b) 0-1), ...] ; prioritaire sur `palette`
 
 
 # Palettes hypsometriques : (fraction de l'intervalle d'altitudes, (R, V, B) 0-1)
@@ -270,13 +276,36 @@ def _spacing(geographic, gt, rx_m, ry_m, first_row, h, scale=1.0):
     return rx_m * scale, ry_m * scale
 
 
+def adjust_image(a, p):
+    """Luminosite / contraste / saturation / gamma / inversion appliques a l'image finale.
+    a : tableau float32 dans [0, 1], gris (h, w) ou RVB (h, w, 3)."""
+    if not (p.gamma != 1.0 or p.brightness or p.img_contrast or p.saturation or p.invert):
+        return a
+    a = np.clip(a, 0.0, 1.0)
+    if p.gamma != 1.0:
+        a = np.power(a, 1.0 / max(float(p.gamma), 0.01))
+    if p.img_contrast:
+        c = float(p.img_contrast)
+        k = 1.0 + c / 100.0 if c < 0 else 1.0 + 2.0 * c / 100.0
+        a = (a - 0.5) * k + 0.5
+    if p.brightness:
+        a = a + float(p.brightness) / 100.0 * 0.5
+    if p.saturation and a.ndim == 3:
+        lum = (a[..., 0] * 0.299 + a[..., 1] * 0.587 + a[..., 2] * 0.114)[..., None]
+        a = lum + (a - lum) * (1.0 + float(p.saturation) / 100.0)
+    a = np.clip(a, 0.0, 1.0)
+    if p.invert:
+        a = 1.0 - a
+    return a.astype(np.float32)
+
+
 def _bands(res, arr, valid, m, rows, cols, p, zmin, zmax):
     """Convertit le resultat d'une tuile en bandes uint8 (1 en gris, 4 RGBA en couleur)."""
     core_g = res[m:m + rows, m:m + cols]
     cv = valid[m:m + rows, m:m + cols]
     if p.mode == "couleur":
         zc = arr[m:m + rows, m:m + cols]
-        rgb = colorize(core_g, np.where(cv, zc, zmin), p, zmin, zmax)
+        rgb = adjust_image(colorize(core_g, np.where(cv, zc, zmin), p, zmin, zmax), p)
         out = []
         for b in range(3):
             ch = np.rint(rgb[..., b] * 255.0).astype(np.uint8)
@@ -284,7 +313,7 @@ def _bands(res, arr, valid, m, rows, cols, p, zmin, zmax):
             out.append(ch)
         out.append(np.where(cv, 255, 0).astype(np.uint8))
         return out
-    byte = np.clip(np.rint(1.0 + core_g * 254.0), 1, 255).astype(np.uint8)
+    byte = np.clip(np.rint(1.0 + adjust_image(core_g, p) * 254.0), 1, 255).astype(np.uint8)
     byte[~cv] = 0
     return [byte]
 

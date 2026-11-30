@@ -437,7 +437,12 @@ class ReliefDialog(QWidget):
 
     def _update_run_state(self):
         busy = self._task is not None
-        self.btn_run.setEnabled(self.current() is not None and not busy)
+        has_layer = self.current() is not None
+        # sans couche selectionnee, tous les reglages sont inactifs
+        for w in (self.chk_live, self.sl_color, self.sl_detail, self.box_palette, self.grp_color, self.adv,
+                  self.out, self.txt_name, self.chk_open, self.btn_adv):
+            w.setEnabled(has_layer)
+        self.btn_run.setEnabled(has_layer and not busy)
         self.btn_cancel.setEnabled(busy)
 
     # ------------------------------------------------------------ parametres

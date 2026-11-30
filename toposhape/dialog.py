@@ -7,6 +7,7 @@ import dataclasses
 import os
 import re
 import time
+import traceback
 
 from qgis.core import Qgis, QgsApplication, QgsIconUtils, QgsProject, QgsRasterLayer
 from qgis.gui import QgsCollapsibleGroupBox, QgsDoubleSpinBox, QgsFileWidget
@@ -462,8 +463,12 @@ class ReliefDialog(QWidget):
         for lyr in QgsProject.instance().mapLayers().values():
             if not (isinstance(lyr, QgsRasterLayer) and lyr.providerType() == "gdal"):
                 continue
-            path = lyr.source().split("|")[0]
-            if not detect.check_srtm(path)[0]:
+            try:
+                path = lyr.source().split("|")[0]
+                if not detect.check_srtm(path)[0]:
+                    continue
+            except Exception:  # noqa: BLE001  (one odd layer must not break the list; the cause goes to the log)
+                log.warning("Layer “%s” skipped:\n%s" % (lyr.name(), traceback.format_exc()))
                 continue
             crs = lyr.crs().authid()
             self._add_item("%s [%s]" % (lyr.name(), crs) if crs else lyr.name(),

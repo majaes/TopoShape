@@ -44,48 +44,45 @@ class ReliefTask(QgsTask):
             return False
 
 
-def start_relief_task(iface, src, level, dst, layer_name, on_done=None):
-    """dst=None : couche temporaire (fichier dans le dossier temporaire du systeme)."""
+def start_relief_task(iface, src, params, dst, layer_name, load=True, on_progress=None, on_done=None):
+    """params : core.ReliefParams. dst=None : fichier temporaire (dossier temporaire du systeme).
+    on_done(ok, message) est appele a la fin."""
     temporary = dst is None
     if temporary:
         folder = os.path.join(tempfile.gettempdir(), "toposhape")
         os.makedirs(folder, exist_ok=True)
         dst = os.path.join(folder, "relief_%d.tif" % int(time.time() * 1000))
-    task = ReliefTask(src, core.params_for_level(level), dst, layer_name)
+    task = ReliefTask(src, params, dst, layer_name)
+
+    def done(ok, text, level, duration=6):
+        iface.messageBar().pushMessage("TopoShape", text, level=_level(level), duration=duration)
+        if task in _tasks:
+            _tasks.remove(task)
+        if on_done:
+            on_done(ok, text)
 
     def finished_ok():
+        if not load:
+            done(True, "Terminé : %s" % dst, "Success")
+            return
         layer = QgsRasterLayer(dst, layer_name)
         if layer.isValid():
             apply_gray_style(layer)
             QgsProject.instance().addMapLayer(layer)
-            iface.messageBar().pushMessage(
-                "TopoShape", "Couche « %s » ajoutée%s." % (layer_name, " (temporaire)" if temporary else ""),
-                level=_level("Success"), duration=6)
+            done(True, "Couche « %s » ajoutée%s." % (layer_name, " (temporaire)" if temporary else ""), "Success")
         else:
-            iface.messageBar().pushMessage("TopoShape", "Couche produite illisible : %s" % dst,
-                                           level=_level("Critical"))
-        _cleanup(task)
-        if on_done:
-            on_done(True)
+            done(False, "Couche produite illisible : %s" % dst, "Critical")
 
     def finished_fail():
         if task.error:
-            iface.messageBar().pushMessage("TopoShape", "Échec : %s" % task.error, level=_level("Critical"))
+            done(False, "Échec : %s" % task.error, "Critical", 0)
         else:
-            iface.messageBar().pushMessage("TopoShape", "Traitement annulé.", level=_level("Warning"), duration=4)
-        _cleanup(task)
-        if on_done:
-            on_done(False)
+            done(False, "Traitement annulé.", "Warning", 4)
 
     task.taskCompleted.connect(finished_ok)
     task.taskTerminated.connect(finished_fail)
+    if on_progress:
+        task.progressChanged.connect(on_progress)
     _tasks.append(task)
     QgsApplication.taskManager().addTask(task)
-    iface.messageBar().pushMessage("TopoShape", "Calcul du relief en cours (progression en bas à droite)…",
-                                   level=_level("Info"), duration=4)
     return task
-
-
-def _cleanup(task):
-    if task in _tasks:
-        _tasks.remove(task)

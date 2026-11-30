@@ -26,7 +26,6 @@ from .preview import LivePreview
 PLACEHOLDER = "Sélectionner une couche SRTM…"
 
 TOOLTIP_ROLE = 3  # Qt.ToolTipRole (meme valeur en Qt5 et Qt6)
-HELP_URL = "https://github.com/majaes/TopoShape#readme"
 ALG_ID = "toposhape:revealrelief"
 ICON = os.path.join(os.path.dirname(__file__), "icon.svg")
 
@@ -264,14 +263,13 @@ class ReliefDialog(QWidget):
         self.btn_run = QPushButton("Exécuter")
         self.btn_run.setDefault(True)
         self.btn_close = QPushButton("Fermer")
-        self.btn_help = QPushButton("Aide")
         hb.addWidget(self.btn_adv)
         self.btn_reset = QPushButton("Réinitialiser")
         self.btn_reset.setToolTip("Remet tous les réglages à leurs valeurs par défaut")
         self.btn_reset.clicked.connect(self.reset_all)
         hb.addWidget(self.btn_reset)
         hb.addStretch(1)
-        for b in (self.btn_run, self.btn_close, self.btn_help):
+        for b in (self.btn_run, self.btn_close):
             hb.addWidget(b)
         root.addLayout(hb)
 
@@ -279,7 +277,6 @@ class ReliefDialog(QWidget):
         self.btn_close.clicked.connect(self.reject)
         self.btn_run.clicked.connect(self.run)
         self.btn_cancel.clicked.connect(self.cancel)
-        self.btn_help.clicked.connect(lambda: QDesktopServices.openUrl(QUrl(HELP_URL)))
         self.cmb.currentIndexChanged.connect(self._on_source_changed)
         self.sl_detail.valueChanged.connect(self._on_level_changed)
         self.sl_color.valueChanged.connect(self._on_mode_changed)

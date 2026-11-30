@@ -14,7 +14,7 @@ from qgis.PyQt.QtCore import QObject, QTimer
 
 from . import core
 from .algorithm import apply_gray_style
-from .runner import _can_cancel
+from .runner import _can_cancel, temp_root
 
 DEBOUNCE_MS = 150
 MAX_PX = 600000  # pixels calcules par apercu (au-dela : sous-echantillonnage)
@@ -60,7 +60,7 @@ class LivePreview(QObject):
         self.timer = QTimer(self)
         self.timer.setSingleShot(True)
         self.timer.timeout.connect(self._start)
-        folder = os.path.join(tempfile.gettempdir(), "toposhape", "preview_%d" % os.getpid())
+        folder = os.path.join(temp_root(), "toposhape", "preview_%d" % os.getpid())
         os.makedirs(folder, exist_ok=True)
         self.folder = folder
 

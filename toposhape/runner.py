@@ -8,11 +8,22 @@ import tempfile
 import time
 
 from qgis.core import Qgis, QgsApplication, QgsProject, QgsRasterLayer, QgsTask
+from qgis.PyQt.QtCore import QStandardPaths
 
 from . import core
 from .algorithm import apply_gray_style
 
 _tasks = []  # references pour eviter le ramasse-miettes
+
+
+def temp_root():
+    """Dossier temporaire tel que QGIS le reconnait (forme longue, barres obliques) : les couches
+    qui y sont stockees recoivent l'indicateur « couche temporaire » (QgsMapLayer.isTemporary)."""
+    try:
+        loc = QStandardPaths.writableLocation(QStandardPaths.StandardLocation.TempLocation)
+    except AttributeError:
+        loc = QStandardPaths.writableLocation(QStandardPaths.TempLocation)
+    return loc or tempfile.gettempdir()
 
 
 def _level(name):
@@ -49,7 +60,7 @@ def start_relief_task(iface, src, params, dst, layer_name, load=True, on_progres
     on_done(ok, message) est appele a la fin."""
     temporary = dst is None
     if temporary:
-        folder = os.path.join(tempfile.gettempdir(), "toposhape")
+        folder = os.path.join(temp_root(), "toposhape")
         os.makedirs(folder, exist_ok=True)
         dst = os.path.join(folder, "relief_%d.tif" % int(time.time() * 1000))
     task = ReliefTask(src, params, dst, layer_name)

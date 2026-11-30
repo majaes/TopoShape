@@ -45,7 +45,8 @@ class ReliefParams:
     # --- mode couleur
     mode: str = "gris"           # "gris" (8 bits) ou "couleur" (RGBA)
     palette: str = "imhof"       # cle de PALETTES
-    relief_gain: float = 0.8    # intensite du relief dans l'image couleur
+    color_mix: float = 1.0       # 0 = relief gris ... 1 = couleur pleine (mode couleur)
+    relief_gain: float = 0.8   # intensite du relief dans l'image couleur
     tint: float = 0.6            # teinte chaude (eclaire) / froide (ombre)
     hypso: float = 0.85          # intensite de la couleur d'altitude
     zmin: float = None           # altitudes de la palette (None = automatique, percentiles 1-99)
@@ -84,7 +85,11 @@ def colorize(g, z, p, zmin, zmax):
     sp = np.clip(s, 0, 1)[..., None]
     sn = np.clip(-s, 0, 1)[..., None]
     tint = 1.0 + float(p.tint) * (sp * (WARM - 1.0) + sn * (COOL - 1.0))
-    return np.clip(base * f[..., None] * tint, 0.0, 1.0).astype(np.float32)
+    rgb = np.clip(base * f[..., None] * tint, 0.0, 1.0)
+    mix = min(1.0, max(0.0, float(p.color_mix)))
+    if mix < 1.0:   # fondu progressif entre le relief gris (0) et la couleur (1)
+        rgb = g[..., None] * (1.0 - mix) + rgb * mix
+    return rgb.astype(np.float32)
 
 
 def auto_z_range(band, W, H, nodata):

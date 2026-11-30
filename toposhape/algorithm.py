@@ -90,6 +90,7 @@ class ReliefRevealAlgorithm(QgsProcessingAlgorithm):
     CONTRAST = "CONTRAST"
     MODE = "MODE"
     PALETTE = "PALETTE"
+    COLOR_MIX = "COLOR_MIX"
     RELIEF_GAIN = "RELIEF_GAIN"
     TINT = "TINT"
     HYPSO = "HYPSO"
@@ -153,6 +154,7 @@ class ReliefRevealAlgorithm(QgsProcessingAlgorithm):
         self.addParameter(QgsProcessingParameterEnum(
             self.PALETTE, "Palette de couleurs (mode couleur)",
             [v[0] for v in core.PALETTES.values()], False, 0))
+        num(self.COLOR_MIX, "Part de la couleur (mode couleur, 0 = gris, 1 = couleur pleine)", 1.0, 0.0, 1.0)
         num(self.RELIEF_GAIN, "Intensité du relief (mode couleur)", 0.8, 0.0, 2.0)
         num(self.TINT, "Teinte chaude / froide (mode couleur)", 0.6, 0.0, 1.0)
         num(self.HYPSO, "Intensité de la couleur d'altitude (mode couleur)", 0.85, 0.0, 1.0)
@@ -178,6 +180,7 @@ class ReliefRevealAlgorithm(QgsProcessingAlgorithm):
             contrast=self.parameterAsDouble(parameters, self.CONTRAST, context),
             mode="couleur" if self.parameterAsEnum(parameters, self.MODE, context) == 1 else "gris",
             palette=list(core.PALETTES)[self.parameterAsEnum(parameters, self.PALETTE, context)],
+            color_mix=self.parameterAsDouble(parameters, self.COLOR_MIX, context),
             relief_gain=self.parameterAsDouble(parameters, self.RELIEF_GAIN, context),
             tint=self.parameterAsDouble(parameters, self.TINT, context),
             hypso=self.parameterAsDouble(parameters, self.HYPSO, context),

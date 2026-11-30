@@ -31,7 +31,7 @@ ou **Extensions ▸ TopoShape**.
 1. **Couche en entrée** : la liste ne propose que les rasters SRTM chargés dans QGIS (1 bande, altitudes
    plausibles, pixel de 10 à 200 m). Le bouton « … » permet d'en choisir un sur le disque.
 2. **Niveau de détail** : curseur continu de 0 à 100 % (relief doux et lissé → relief détaillé). Chaque curseur a un bouton de réinitialisation.
-   **Mode de rendu** : *Relief* (niveaux de gris) ou *Couleur* : palette d'altitude (Alpin/Imhof, Tropical, Aride,
+   **Mode de rendu** : curseur progressif de 0 % (relief gris) à 100 % (couleur pleine) : palette d'altitude (Alpin/Imhof, Tropical, Aride,
    Classique) multipliée par le relief, avec teinte chaude sur les versants éclairés et froide à l'ombre.
    Réglages : intensité du relief, teinte chaude/froide, intensité de la couleur d'altitude, intervalle
    d'altitudes (automatique ou manuel). La sortie couleur est un GeoTIFF RGBA.

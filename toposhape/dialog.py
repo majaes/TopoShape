@@ -156,11 +156,10 @@ class ReliefDialog(QDialog):
         self.chk_live.setChecked(True)
         v.addWidget(self.chk_live)
 
-        self._label("Mode de rendu", v)
-        self.cmb_mode = QComboBox()
-        self.cmb_mode.addItem("Relief (niveaux de gris)", "gris")
-        self.cmb_mode.addItem("Couleur (altitude + relief)", "couleur")
-        v.addWidget(self.cmb_mode)
+        self._label("Mode de rendu (relief gris → couleur)", v)
+        self.sl_color = LabeledSlider(0, 100, 0, 0, 1, " %")
+        self.sl_color.setToolTip("0 % : relief en niveaux de gris — 100 % : couleur pleine (altitude + relief)")
+        v.addWidget(self.sl_color)
 
         # ---- reglages couleur (visibles uniquement en mode couleur)
         self.grp_color = QgsCollapsibleGroupBox("Réglages couleur")
@@ -262,10 +261,10 @@ class ReliefDialog(QDialog):
         self.btn_help.clicked.connect(lambda: QDesktopServices.openUrl(QUrl(HELP_URL)))
         self.cmb.currentIndexChanged.connect(self._on_source_changed)
         self.sl_detail.valueChanged.connect(self._on_level_changed)
-        self.cmb_mode.currentIndexChanged.connect(self._on_mode_changed)
+        self.sl_color.valueChanged.connect(self._on_mode_changed)
         # --- apercu en temps reel : tout changement de reglage relance le calcul
         self.chk_live.toggled.connect(self._live_sync)
-        for sig in (self.sl_detail.valueChanged, self.cmb_mode.currentIndexChanged,
+        for sig in (self.sl_detail.valueChanged, self.sl_color.valueChanged,
                     self.cmb_pal.currentIndexChanged, self.chk_zauto.toggled,
                     self.sp_az.valueChanged, self.sp_alt.valueChanged, self.sp_spread.valueChanged,
                     self.sp_z.valueChanged, self.sp_smooth.valueChanged, self.sp_gain.valueChanged,
@@ -379,7 +378,7 @@ class ReliefDialog(QDialog):
         self._update_name()
 
     def _on_mode_changed(self, *_):
-        color = self.cmb_mode.currentData() == "couleur"
+        color = self.sl_color.value() > 0
         self.grp_color.setVisible(color)
         manual = not self.chk_zauto.isChecked()
         for w in (self.sp_zmin, self.sp_zmax, self.lbl_zmin, self.lbl_zmax):
@@ -389,7 +388,7 @@ class ReliefDialog(QDialog):
     def _update_name(self):
         d = self.current()
         if d:
-            kind = "couleur" if self.cmb_mode.currentData() == "couleur" else "relief"
+            kind = "couleur" if self.sl_color.value() > 0 else "relief"
             self.txt_name.setText("%s_%s_detail%d" % (d["name"], kind, round(self.sl_detail.value())))
 
     def _update_run_state(self):
@@ -405,7 +404,8 @@ class ReliefDialog(QDialog):
         p.spread = self.sp_spread.value()
         p.z_factor = self.sp_z.value()
         p.smooth += self.sp_smooth.value()   # lissage du niveau de detail + lissage supplementaire
-        p.mode = self.cmb_mode.currentData()
+        p.color_mix = self.sl_color.value() / 100.0
+        p.mode = "couleur" if p.color_mix > 0 else "gris"
         p.palette = self.cmb_pal.currentData()
         p.relief_gain = self.sp_gain.value()
         p.tint = self.sp_tint.value()
@@ -428,12 +428,12 @@ class ReliefDialog(QDialog):
                 "    'AZIMUTH': %s, 'ALTITUDE': %s, 'SPREAD': %s,\n"
                 "    'LOCAL_MIX': %s, 'DETAIL_RADIUS': %s, 'ZFACTOR': %s,\n"
                 "    'SMOOTH': %s, 'CONTRAST': %s,\n"
-                "    'MODE': %d, 'PALETTE': %d, 'RELIEF_GAIN': %s, 'TINT': %s, 'HYPSO': %s,\n"
+                "    'MODE': %d, 'PALETTE': %d, 'COLOR_MIX': %s, 'RELIEF_GAIN': %s, 'TINT': %s, 'HYPSO': %s,\n"
                 "    'OUTPUT': %r})" % (
                     ALG_ID, d["path"] if d else "", p.azimuth, p.altitude, p.spread, p.local_mix,
                     p.detail_radius, p.z_factor, p.smooth, p.contrast,
                     int(p.mode == "couleur"), list(core.PALETTES).index(p.palette),
-                    p.relief_gain, p.tint, p.hypso, out or "TEMPORARY_OUTPUT"))
+                    p.color_mix, p.relief_gain, p.tint, p.hypso, out or "TEMPORARY_OUTPUT"))
 
     def copy_python(self):
         QgsApplication.clipboard().setText(self.python_command())
@@ -447,7 +447,8 @@ class ReliefDialog(QDialog):
         params = {"AZIMUTH": p.azimuth, "ALTITUDE": p.altitude, "SPREAD": p.spread, "LOCAL_MIX": p.local_mix,
                   "DETAIL_RADIUS": p.detail_radius, "ZFACTOR": p.z_factor, "SMOOTH": p.smooth,
                   "CONTRAST": p.contrast, "MODE": int(p.mode == "couleur"),
-                  "PALETTE": list(core.PALETTES).index(p.palette), "RELIEF_GAIN": p.relief_gain,
+                  "PALETTE": list(core.PALETTES).index(p.palette), "COLOR_MIX": p.color_mix,
+                  "RELIEF_GAIN": p.relief_gain,
                   "TINT": p.tint, "HYPSO": p.hypso}
         if d:
             params["INPUT"] = d["path"]
@@ -475,9 +476,10 @@ class ReliefDialog(QDialog):
         self.log.clear()
         self._log("Algorithme TopoShape : Révéler le relief")
         self._log("Entrée : %s" % d["path"])
-        self._log("Niveau de détail : %d %% — mode : %s" % (round(self.sl_detail.value()), self.cmb_mode.currentText()))
+        self._log("Niveau de détail : %d %% — part de la couleur : %d %%" % (
+            round(self.sl_detail.value()), round(self.sl_color.value())))
         skip = ("band", "tile_size") if p.mode == "couleur" else (
-            "band", "tile_size", "mode", "palette", "relief_gain", "tint", "hypso", "zmin", "zmax")
+            "band", "tile_size", "mode", "color_mix", "palette", "relief_gain", "tint", "hypso", "zmin", "zmax")
         self._log("Paramètres : %s" % ", ".join("%s=%s" % (k, v) for k, v in dataclasses.asdict(p).items()
                                                  if k not in skip))
         self._log("Sortie : %s" % (self.output_path() or "[fichier temporaire]"))

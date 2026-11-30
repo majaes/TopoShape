@@ -14,7 +14,7 @@ from qgis.gui import QgsCollapsibleGroupBox, QgsDoubleSpinBox, QgsFileWidget
 from qgis.PyQt.QtCore import Qt, QUrl, pyqtSignal
 from qgis.PyQt.QtGui import QBrush, QColor, QDesktopServices, QIcon, QLinearGradient, QPainter, QPixmap
 from qgis.PyQt.QtWidgets import (
-    QCheckBox, QComboBox, QFileDialog, QFormLayout, QHBoxLayout, QLabel, QLineEdit, QMenu,
+    QCheckBox, QComboBox, QFileDialog, QFormLayout, QHBoxLayout, QLabel, QLineEdit,
     QProgressBar, QPushButton, QScrollArea, QSlider, QTabWidget, QTextEdit, QToolButton,
     QVBoxLayout, QWidget,
 )
@@ -255,15 +255,9 @@ class ReliefDialog(QWidget):
         root.addLayout(pr)
 
         hb = QHBoxLayout()
-        self.btn_adv = QPushButton("Avancé")
-        menu = QMenu(self.btn_adv)
-        menu.addAction("Copier en tant que commande Python", self.copy_python)
-        menu.addAction("Ouvrir dans la boîte à outils Traitement", self.open_in_processing)
-        self.btn_adv.setMenu(menu)
         self.btn_run = QPushButton("Exécuter")
         self.btn_run.setDefault(True)
         self.btn_close = QPushButton("Fermer")
-        hb.addWidget(self.btn_adv)
         self.btn_reset = QPushButton("Réinitialiser")
         self.btn_reset.setToolTip("Remet tous les réglages à leurs valeurs par défaut")
         self.btn_reset.clicked.connect(self.reset_all)
@@ -455,7 +449,7 @@ class ReliefDialog(QWidget):
         has_layer = self.current() is not None
         # sans couche selectionnee, tous les reglages sont inactifs
         for w in (self.chk_live, self.sl_color, self.sl_detail, self.box_palette, self.grp_color, self.adv,
-                  self.out, self.chk_open, self.btn_adv, self.btn_reset):
+                  self.out, self.chk_open, self.btn_reset):
             w.setEnabled(has_layer)
         self.btn_run.setEnabled(has_layer and not busy)
         self.btn_cancel.setEnabled(busy)
@@ -482,50 +476,6 @@ class ReliefDialog(QWidget):
         if path and not path.lower().endswith((".tif", ".tiff")):
             path += ".tif"
         return path or None
-
-    def python_command(self):
-        p, d = self.build_params(), self.current()
-        out = self.output_path()
-        return ("import processing\nprocessing.run(\"%s\", {\n"
-                "    'INPUT': %r, 'BAND': 1,\n"
-                "    'AZIMUTH': %s, 'ALTITUDE': %s, 'SPREAD': %s,\n"
-                "    'LOCAL_MIX': %s, 'DETAIL_RADIUS': %s, 'ZFACTOR': %s,\n"
-                "    'SMOOTH': %s, 'CONTRAST': %s,\n"
-                "    'MODE': %d, 'COLOR_MIX': %s, 'RELIEF_GAIN': %s, 'TINT': %s, 'HYPSO': %s,\n"
-                "    'BRIGHTNESS': %s, 'IMG_CONTRAST': %s, 'SATURATION': %s, 'GAMMA': %s, 'INVERT': %s,\n"
-                "    'PALETTE_STOPS': %r,\n"
-                "    'OUTPUT': %r})" % (
-                    ALG_ID, d["path"] if d else "", p.azimuth, p.altitude, p.spread, p.local_mix,
-                    p.detail_radius, p.z_factor, p.smooth, p.contrast,
-                    int(p.mode == "couleur"), p.color_mix, p.relief_gain, p.tint, p.hypso,
-                    p.brightness, p.img_contrast, p.saturation, p.gamma, p.invert,
-                    json.dumps([[v, list(c)] for v, c in p.palette_stops]), out or "TEMPORARY_OUTPUT"))
-
-    def copy_python(self):
-        QgsApplication.clipboard().setText(self.python_command())
-        self.iface.messageBar().pushMessage("TopoShape", "Commande Python copiée dans le presse-papiers.", duration=4)
-
-    def open_in_processing(self):
-        import processing
-
-        d = self.current()
-        p = self.build_params()
-        params = {"AZIMUTH": p.azimuth, "ALTITUDE": p.altitude, "SPREAD": p.spread, "LOCAL_MIX": p.local_mix,
-                  "DETAIL_RADIUS": p.detail_radius, "ZFACTOR": p.z_factor, "SMOOTH": p.smooth,
-                  "CONTRAST": p.contrast, "MODE": int(p.mode == "couleur"),
-                  "PALETTE_STOPS": json.dumps([[v, list(c)] for v, c in p.palette_stops]),
-                  "COLOR_MIX": p.color_mix, "RELIEF_GAIN": p.relief_gain,
-                  "TINT": p.tint, "HYPSO": p.hypso, "BRIGHTNESS": p.brightness,
-                  "IMG_CONTRAST": p.img_contrast, "SATURATION": p.saturation, "GAMMA": p.gamma,
-                  "INVERT": p.invert}
-        if d:
-            params["INPUT"] = d["path"]
-        dlg = processing.createAlgorithmDialog(ALG_ID, params)
-        if dlg is None:
-            return
-        dlg.setWindowIcon(QIcon(ICON))
-        self._proc_dialog = dlg  # reference
-        dlg.show()
 
     # ------------------------------------------------------------ execution
     def _log(self, text):

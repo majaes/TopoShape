@@ -269,6 +269,10 @@ class ReliefDialog(QWidget):
         self.btn_close = QPushButton("Fermer")
         self.btn_help = QPushButton("Aide")
         hb.addWidget(self.btn_adv)
+        self.btn_reset = QPushButton("Réinitialiser")
+        self.btn_reset.setToolTip("Remet tous les réglages à leurs valeurs par défaut")
+        self.btn_reset.clicked.connect(self.reset_all)
+        hb.addWidget(self.btn_reset)
         hb.addStretch(1)
         for b in (self.btn_run, self.btn_close, self.btn_help):
             hb.addWidget(b)
@@ -371,6 +375,14 @@ class ReliefDialog(QWidget):
         else:
             self._update_name()
 
+    def reset_all(self):
+        """Bouton « Réinitialiser » : tous les réglages reviennent aux valeurs par défaut (couche conservée)."""
+        d = self.current()
+        if d is not None:
+            self._reset_settings(d["path"])
+            self._update_name()
+            self._live_request()
+
     def _reset_settings(self, path):
         """Reinitialise tous les reglages (curseurs, palette adaptee a la plage d'altitudes du MNT, sortie)."""
         for w in (self.sl_detail, self.sl_color, self.sp_gain, self.sp_tint, self.sp_hypso,
@@ -440,7 +452,7 @@ class ReliefDialog(QWidget):
         has_layer = self.current() is not None
         # sans couche selectionnee, tous les reglages sont inactifs
         for w in (self.chk_live, self.sl_color, self.sl_detail, self.box_palette, self.grp_color, self.adv,
-                  self.out, self.txt_name, self.chk_open, self.btn_adv):
+                  self.out, self.txt_name, self.chk_open, self.btn_adv, self.btn_reset):
             w.setEnabled(has_layer)
         self.btn_run.setEnabled(has_layer and not busy)
         self.btn_cancel.setEnabled(busy)

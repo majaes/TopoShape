@@ -9,11 +9,11 @@ import time
 
 from qgis.core import QgsApplication, QgsIconUtils, QgsProject, QgsRasterLayer
 from qgis.gui import QgsCollapsibleGroupBox, QgsDoubleSpinBox, QgsFileWidget
-from qgis.PyQt.QtCore import QUrl
+from qgis.PyQt.QtCore import Qt, QUrl, pyqtSignal
 from qgis.PyQt.QtGui import QBrush, QColor, QDesktopServices, QIcon, QLinearGradient, QPainter, QPixmap
 from qgis.PyQt.QtWidgets import (
     QCheckBox, QComboBox, QDialog, QFileDialog, QHBoxLayout, QLabel, QLineEdit, QMenu,
-    QProgressBar, QPushButton, QScrollArea, QTabWidget, QTextEdit, QToolButton,
+    QProgressBar, QPushButton, QScrollArea, QSlider, QTabWidget, QTextEdit, QToolButton,
     QVBoxLayout, QWidget,
 )
 
@@ -48,6 +48,80 @@ def _palette_icon(stops):
     painter.fillRect(0, 0, 64, 14, QBrush(grad))
     painter.end()
     return QIcon(pm)
+
+
+class LabeledSlider(QWidget):
+    """Curseur horizontal avec valeur affichee a droite (ex. « 40° »), API proche d'un spinbox."""
+
+    valueChanged = pyqtSignal(float)
+
+    def __init__(self, lo, hi, value, decimals=1, step=1.0, suffix="", parent=None):
+        super().__init__(parent)
+        self._lo, self._step, self._dec, self._suffix = float(lo), float(step), decimals, suffix
+        self._slider = QSlider(Qt.Orientation.Horizontal)
+        self._slider.setRange(0, int(round((hi - lo) / step)))
+        self._label = QLabel()
+        self._label.setMinimumWidth(56)
+        self._label.setAlignment(Qt.AlignmentFlag.AlignRight | Qt.AlignmentFlag.AlignVCenter)
+        lay = QHBoxLayout(self)
+        lay.setContentsMargins(0, 0, 0, 0)
+        lay.addWidget(self._slider, 1)
+        lay.addWidget(self._label)
+        self._slider.valueChanged.connect(self._changed)
+        self.setValue(value)
+
+    def _changed(self, i):
+        v = self.value()
+        self._label.setText("%.*f%s" % (self._dec, v, self._suffix))
+        self.valueChanged.emit(v)
+
+    def value(self):
+        return round(self._lo + self._slider.value() * self._step, 6)
+
+    def setValue(self, v):
+        self._slider.setValue(int(round((float(v) - self._lo) / self._step)))
+        self._label.setText("%.*f%s" % (self._dec, self.value(), self._suffix))
+
+
+class LevelSlider(QWidget):
+    """Curseur a positions discretes (Faible / Moyen / Rugueux) ; API proche d'un QComboBox."""
+
+    currentIndexChanged = pyqtSignal(int)
+
+    def __init__(self, items, index=0, parent=None):
+        super().__init__(parent)
+        self._items = list(items)
+        self._slider = QSlider(Qt.Orientation.Horizontal)
+        self._slider.setRange(0, len(self._items) - 1)
+        self._slider.setPageStep(1)
+        self._slider.setTickPosition(QSlider.TickPosition.TicksBelow)
+        self._slider.setTickInterval(1)
+        self._label = QLabel()
+        self._label.setMinimumWidth(70)
+        self._label.setAlignment(Qt.AlignmentFlag.AlignRight | Qt.AlignmentFlag.AlignVCenter)
+        lay = QHBoxLayout(self)
+        lay.setContentsMargins(0, 0, 0, 0)
+        lay.addWidget(self._slider, 1)
+        lay.addWidget(self._label)
+        self._slider.valueChanged.connect(self._changed)
+        self.setCurrentIndex(index)
+
+    def _changed(self, i):
+        self._label.setText(self._items[i][1])
+        self.currentIndexChanged.emit(i)
+
+    def currentIndex(self):
+        return self._slider.value()
+
+    def currentData(self):
+        return self._items[self._slider.value()][0]
+
+    def currentText(self):
+        return self._items[self._slider.value()][1]
+
+    def setCurrentIndex(self, i):
+        self._slider.setValue(i)
+        self._label.setText(self._items[self._slider.value()][1])
 
 
 def _spin(lo, hi, value, decimals=1, step=1.0):
@@ -105,10 +179,7 @@ class ReliefDialog(QDialog):
         v.addWidget(self.lbl_info)
 
         self._label("Niveau de détail du relief", v)
-        self.cmb_level = QComboBox()
-        for key, label in (("faible", "Faible"), ("moyen", "Moyen"), ("rugueux", "Rugueux")):
-            self.cmb_level.addItem(label, key)
-        self.cmb_level.setCurrentIndex(1)
+        self.cmb_level = LevelSlider((("faible", "Faible"), ("moyen", "Moyen"), ("rugueux", "Rugueux")), 1)
         v.addWidget(self.cmb_level)
         self.lbl_level = QLabel()
         self.lbl_level.setWordWrap(True)
@@ -129,9 +200,9 @@ class ReliefDialog(QDialog):
         for key, (label, stops) in core.PALETTES.items():
             self.cmb_pal.addItem(_palette_icon(stops), label, key)
         cv.addWidget(self.cmb_pal)
-        self.sp_gain = _spin(0.0, 2.0, 0.8, 2, 0.05)
-        self.sp_tint = _spin(0.0, 1.0, 0.6, 2, 0.05)
-        self.sp_hypso = _spin(0.0, 1.0, 0.85, 2, 0.05)
+        self.sp_gain = LabeledSlider(0.0, 2.0, 0.8, 2, 0.05)
+        self.sp_tint = LabeledSlider(0.0, 1.0, 0.6, 2, 0.05)
+        self.sp_hypso = LabeledSlider(0.0, 1.0, 0.85, 2, 0.05)
         for text, w in (("Intensité du relief", self.sp_gain),
                         ("Teinte chaude (éclairé) / froide (ombre)", self.sp_tint),
                         ("Intensité de la couleur d'altitude", self.sp_hypso)):
@@ -152,11 +223,11 @@ class ReliefDialog(QDialog):
         self.adv = QgsCollapsibleGroupBox("Paramètres avancés")
         self.adv.setCollapsed(True)
         av = QVBoxLayout(self.adv)
-        self.sp_az = _spin(0, 360, 315, 1)
-        self.sp_alt = _spin(5, 85, 40, 1)
-        self.sp_spread = _spin(0, 180, 90, 1)
-        self.sp_z = _spin(0.1, 50, 1.0, 2, 0.1)
-        self.sp_smooth = _spin(0, 10, 0, 1, 0.5)
+        self.sp_az = LabeledSlider(0, 360, 315, 0, 1, "°")
+        self.sp_alt = LabeledSlider(5, 85, 40, 0, 1, "°")
+        self.sp_spread = LabeledSlider(0, 180, 90, 0, 1, "°")
+        self.sp_z = LabeledSlider(0.1, 20, 1.0, 1, 0.1, " ×")
+        self.sp_smooth = LabeledSlider(0, 10, 0, 1, 0.5, " px")
         for text, w in (("Orientation de l'éclairage (°)", self.sp_az),
                         ("Altitude de l'éclairage (°)", self.sp_alt),
                         ("Dispersion de l'éclairage (°, 0 = ombrage classique)", self.sp_spread),

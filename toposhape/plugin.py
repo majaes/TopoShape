@@ -59,20 +59,21 @@ class TopoShapePlugin:
         self.provider = TopoShapeProvider()
         QgsApplication.processingRegistry().addProvider(self.provider)
 
-        self.action = QAction(QIcon(ICON), "TopoShape - Révéler le relief…", self.iface.mainWindow())
-        self.action.setToolTip("TopoShape : révéler le relief d'un MNT SRTM")
+        self.action = QAction(QIcon(ICON), "TopoShape", self.iface.mainWindow())
+        self.action.setToolTip("TopoShape - Révéler le relief d'un MNT SRTM")
         self.action.setCheckable(True)
         self.action.toggled.connect(self.toggle)
         self.toolbar = self.iface.addToolBar("TopoShape")
         self.toolbar.setObjectName("TopoShapeToolbar")
         self.toolbar.addAction(self.action)
-        self.iface.addPluginToRasterMenu("TopoShape", self.action)
-        self.iface.addPluginToMenu("TopoShape", self.action)
+        # Entrees directes (sans sous-menu) dans Extensions et Raster
+        self.iface.pluginMenu().addAction(self.action)
+        self.iface.rasterMenu().addAction(self.action)
 
     def unload(self):
         if self.action is not None:
-            self.iface.removePluginRasterMenu("TopoShape", self.action)
-            self.iface.removePluginMenu("TopoShape", self.action)
+            self.iface.pluginMenu().removeAction(self.action)
+            self.iface.rasterMenu().removeAction(self.action)
             self.toolbar.removeAction(self.action)
             self.toolbar.deleteLater()
             self.toolbar = None

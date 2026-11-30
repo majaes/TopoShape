@@ -3,8 +3,6 @@
 # Copyright (C) 2026 ANABA MANGA
 """Configuration de la palette d'altitude : rampe de couleurs + table Valeur / Couleur / Etiquette."""
 
-import json
-
 from qgis.core import QgsApplication, QgsGradientColorRamp, QgsGradientStop
 from qgis.gui import QgsColorButton, QgsColorRampButton, QgsDoubleSpinBox
 from qgis.PyQt.QtCore import pyqtSignal
@@ -15,6 +13,8 @@ from qgis.PyQt.QtWidgets import (
 )
 
 from . import core
+
+HEADER = "# Fichier d'export QGIS de palette de couleur"
 
 
 def _icon_button(theme_icons, fallback, tooltip):
@@ -77,8 +77,8 @@ class PaletteEditor(QWidget):
         self.btn_add = _icon_button(["/symbologyAdd.svg", "/mActionAdd.svg"], "+", "Ajouter un palier")
         self.btn_del = _icon_button(["/symbologyRemove.svg", "/mActionRemove.svg"], "−", "Supprimer le palier sélectionné")
         self.btn_inv = _icon_button(["/mActionReverse.svg", "/mActionReload.svg"], "⇄", "Inverser les couleurs de la palette")
-        self.btn_load = _icon_button(["/mActionFileOpen.svg"], "↑", "Charger une palette (.json)")
-        self.btn_save = _icon_button(["/mActionFileSave.svg"], "↓", "Enregistrer la palette (.json)")
+        self.btn_load = _icon_button(["/mActionFileOpen.svg"], "↑", "Charger une palette (.txt)")
+        self.btn_save = _icon_button(["/mActionFileSave.svg"], "↓", "Enregistrer la palette (.txt)")
         for b in (self.btn_add, self.btn_del, self.btn_inv, self.btn_load, self.btn_save):
             row.addWidget(b)
         row.addStretch(1)
@@ -140,26 +140,26 @@ class PaletteEditor(QWidget):
         self._set_ramp(QgsGradientColorRamp(_rgb_to_color(pts[0][1]), _rgb_to_color(pts[-1][1]), False, mid))
 
     def _fill(self, items):
-        """items : [(valeur, QColor)] -> reconstruit la table."""
+        """items : [(valeur, QColor[, etiquette])] -> reconstruit la table."""
         self._busy = True
         self.table.setRowCount(0)
-        for v, col in items:
-            self._append_row(v, col)
+        for it in items:
+            self._append_row(it[0], it[1], None, it[2] if len(it) > 2 else None)
         self._busy = False
         self.changed.emit()
 
-    def _append_row(self, value, color, index=None):
+    def _append_row(self, value, color, index=None, label=None):
         r = self.table.rowCount() if index is None else index
         self.table.insertRow(r)
         sp = QgsDoubleSpinBox()
         sp.setDecimals(0)
         sp.setRange(-1000, 9000)
         sp.setShowClearButton(False)
-        sp.setValue(round(value))
+        sp.setValue(int(value + 0.5) if value >= 0 else round(value))
         btn = QgsColorButton()
         btn.setColor(color)
         btn.setAllowOpacity(False) if hasattr(btn, "setAllowOpacity") else None
-        item = QTableWidgetItem("%d" % round(value))
+        item = QTableWidgetItem(label if label else "%d" % (int(value + 0.5) if value >= 0 else round(value)))
         self.table.setCellWidget(r, 0, sp)
         self.table.setCellWidget(r, 1, btn)
         self.table.setItem(r, 2, item)
@@ -221,24 +221,56 @@ class PaletteEditor(QWidget):
         self._busy = False
         self._stops_edited()
 
+    # ---------------------------------------------- fichiers texte (format QGIS)
+    def _rows(self):
+        """[(valeur, QColor, etiquette)] trie par valeur."""
+        rows = []
+        for r in range(self.table.rowCount()):
+            item = self.table.item(r, 2)
+            rows.append((float(self.table.cellWidget(r, 0).value()), self.table.cellWidget(r, 1).color(),
+                         item.text() if item is not None else ""))
+        return sorted(rows, key=lambda x: x[0])
+
+    def save_file(self, path):
+        """Ecrit la palette au format texte d'export de palette QGIS (valeur,R,V,B,alpha,etiquette)."""
+        lines = [HEADER, "INTERPOLATION:INTERPOLATED"]
+        for v, c, label in self._rows():
+            lines.append("%s,%d,%d,%d,255,%s" % (("%g" % v), c.red(), c.green(), c.blue(), label or ("%g" % v)))
+        with open(path, "w", encoding="utf8") as f:
+            f.write("\n".join(lines) + "\n")
+
+    def load_file(self, path):
+        """Lit un fichier de palette texte QGIS. Leve ValueError si invalide."""
+        items = []
+        with open(path, encoding="utf-8-sig") as f:
+            for line in f:
+                line = line.strip()
+                if not line or line.startswith("#") or line.upper().startswith("INTERPOLATION"):
+                    continue
+                parts = line.split(",")
+                if len(parts) < 4:
+                    raise ValueError("ligne invalide : %s" % line)
+                value = float(parts[0])
+                r, g, b = (int(float(x)) for x in parts[1:4])
+                label = ",".join(parts[5:]).strip() if len(parts) > 5 else ""
+                items.append((value, QColor(r, g, b), label or ("%g" % value)))
+        if len(items) < 2:
+            raise ValueError("au moins deux paliers sont necessaires")
+        self._fill(items)
+        self._rows_to_ramp()
+
     def save(self):
-        path, _ = QFileDialog.getSaveFileName(self, "Enregistrer la palette", "palette_topo.json", "Palette (*.json)")
+        path, _ = QFileDialog.getSaveFileName(self, "Enregistrer la palette", "palette_topo.txt", "Palette (*.txt)")
         if path:
-            with open(path, "w", encoding="utf8") as f:
-                json.dump([[v, list(c)] for v, c in self.stops()], f, indent=1)
+            if not path.lower().endswith(".txt"):
+                path += ".txt"
+            self.save_file(path)
 
     def load(self):
-        path, _ = QFileDialog.getOpenFileName(self, "Charger une palette", "", "Palette (*.json)")
+        path, _ = QFileDialog.getOpenFileName(self, "Charger une palette", "", "Palette (*.txt)")
         if not path:
             return
         try:
-            with open(path, encoding="utf8") as f:
-                data = json.load(f)
-            items = [(float(v), _rgb_to_color(c)) for v, c in data]
-            if len(items) < 2:
-                raise ValueError
-        except (OSError, ValueError, TypeError):
+            self.load_file(path)
+        except (OSError, ValueError):
             QMessageBox.warning(self, "TopoShape", "Fichier de palette invalide.")
-            return
-        self._fill(items)
-        self._rows_to_ramp()

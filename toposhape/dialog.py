@@ -154,15 +154,6 @@ class ReliefDialog(QWidget):
         self.lbl_info.setEnabled(False)
         v.addWidget(self.lbl_info)
 
-        # ---- palette d'altitude (visible seulement quand la part de couleur > 0)
-        self.box_palette = QWidget()
-        pv = QVBoxLayout(self.box_palette)
-        pv.setContentsMargins(0, 0, 0, 0)
-        self._label("Palette d'altitude", pv)
-        self.palette = PaletteEditor()
-        pv.addWidget(self.palette)
-        v.addWidget(self.box_palette)
-
         self.chk_live = QCheckBox("Aperçu en temps réel (zone visible de la carte)")
         self.chk_live.setToolTip("Recalcule automatiquement la couche d'aperçu à chaque changement de réglage "
                                  "et à chaque déplacement ou zoom de la carte. « Exécuter » calcule l'image complète.")
@@ -177,6 +168,15 @@ class ReliefDialog(QWidget):
         self._label("Niveau de détail du relief", v)
         self.sl_detail = LabeledSlider(0, 100, 0, 0, 1, " %")
         v.addWidget(self.sl_detail)
+
+        # ---- palette d'altitude : se deroule sous les curseurs quand la part de couleur > 0
+        self.box_palette = QWidget()
+        pv = QVBoxLayout(self.box_palette)
+        pv.setContentsMargins(0, 0, 0, 0)
+        self._label("Palette d'altitude", pv)
+        self.palette = PaletteEditor()
+        pv.addWidget(self.palette)
+        v.addWidget(self.box_palette)
 
         # ---- reglages couleur (visibles uniquement en mode couleur)
         self.grp_color = QgsCollapsibleGroupBox("Réglages couleur")

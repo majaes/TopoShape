@@ -3,6 +3,15 @@
 All notable changes to TopoShape are documented here. The format follows
 [Keep a Changelog](https://keepachangelog.com/) and the project uses [semantic versioning](https://semver.org/).
 
+## [Unreleased]
+
+### Added
+- Optional update channel: the **About** tab has a box (off by default) that adds the anbmng.com plugin repository
+  (`https://anbmng.com/plugins.xml`, entry name “ANB MNG”) to the QGIS plugin manager, so QGIS reports new versions. The
+  plugin sends no request itself; an existing entry is never overwritten, and unticking only removes what the plugin added.
+- “Support TopoShape” button at the bottom of the panel, inactive for now (the donation page is not set up yet; it sends
+  nothing and contacts no server).
+
 ## [0.9.0] - 2026-11-30
 
 First public release.

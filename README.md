@@ -57,6 +57,7 @@ The **elevation legend** can be used in print layouts or exported as an image:
 - **Bilingual interface** (English by default, French) with a toggle in the panel; the choice is remembered.
 - **Automatic cleanup** of the temporary folder (on QGIS exit, on plugin deactivation/removal, and at startup for
   leftovers of older sessions).
+- **Optional update channel** (About tab, off by default): adds the anbmng.com plugin repository to QGIS so it reports new versions.
 - Scriptable: hidden Processing algorithm `toposhape:revealrelief`.
 
 ## Requirements

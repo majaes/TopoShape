@@ -55,6 +55,7 @@ La **légende d'altitude** s'utilise dans une mise en page ou s'exporte en image
 - **Interface bilingue** (anglais par défaut, français) avec une bascule dans le panneau ; le choix est mémorisé.
 - **Nettoyage automatique** du dossier temporaire (fermeture de QGIS, désactivation/suppression du plugin, et au
   démarrage pour les restes d'anciennes sessions).
+- **Canal de mise à jour optionnel** (onglet À propos, désactivé par défaut) : ajoute le dépôt de plugins anbmng.com à QGIS pour qu'il signale les nouvelles versions.
 - Utilisable par script : algorithme Traitement masqué `toposhape:revealrelief`.
 
 ## Prérequis

@@ -17,7 +17,7 @@ from qgis.PyQt.QtWidgets import (
     QPushButton, QScrollArea, QSlider, QTabWidget, QTextBrowser, QTextEdit, QToolButton, QVBoxLayout, QWidget,
 )
 
-from . import core, detect, i18n
+from . import core, detect, i18n, updates
 from .about import about_html
 from .i18n import tr
 from .palette_widget import PaletteEditor, _icon_button
@@ -171,6 +171,19 @@ class ReliefDialog(QWidget):
         self.btn_en.blockSignals(False)
         self.btn_fr.blockSignals(False)
         self.refresh_layers()      # placeholder, "(disk)" suffixes and the info line
+
+    def _on_updates_toggled(self, checked):
+        """Optional update repository (anbmng.com): added/removed in the QGIS plugin manager settings."""
+        updates.set_wanted(checked)
+        bar = self.iface.messageBar()
+        if checked:
+            if updates.register_repository():
+                bar.pushMessage("TopoShape", tr("The anbmng.com repository was added: QGIS will report new "
+                                                "versions (reopen the plugin manager to see it)"),
+                                level=_msg_level("Info"), duration=8)
+        elif updates.unregister_repository():
+            bar.pushMessage("TopoShape", tr("The anbmng.com repository was removed"),
+                            level=_msg_level("Info"), duration=5)
 
     def _on_language_button(self, code, checked):
         if checked:
@@ -340,9 +353,22 @@ class ReliefDialog(QWidget):
         self.btn_log_clear.clicked.connect(self.log.clear)
 
         # ---- About tab
+        page_about = QWidget()
+        abv = QVBoxLayout(page_about)
+        abv.setContentsMargins(0, 0, 0, 0)
+        self.chk_updates = QCheckBox()
+        self._t(self.chk_updates.setText, "Updates from anbmng.com (optional)")
+        self._t(self.chk_updates.setToolTip,
+                "Adds the anbmng.com plugin repository to QGIS (Plugins > Manage and Install Plugins > Settings): "
+                "QGIS then tells you when a new version is available. TopoShape sends nothing itself. "
+                "Unticking removes the repository.")
+        self.chk_updates.setChecked(updates.wants_updates())   # off by default
+        self.chk_updates.toggled.connect(self._on_updates_toggled)
+        abv.addWidget(self.chk_updates)
         self.about = QTextBrowser()
         self.about.setOpenExternalLinks(True)
-        self.tabs.addTab(self.about, "")
+        abv.addWidget(self.about, 1)
+        self.tabs.addTab(page_about, "")
         self.tabs.setTabText(0, tr("Settings"))
         self.tabs.setTabText(1, tr("Log"))
         self.tabs.setTabText(2, tr("About"))
@@ -374,6 +400,13 @@ class ReliefDialog(QWidget):
         for b in (self.btn_run, self.btn_close):
             hb.addWidget(b)
         root.addLayout(hb)
+
+        # donation page not set up yet: the button stays inactive (it sends nothing and contacts no server)
+        self.btn_support = QPushButton()
+        self._t(self.btn_support.setText, "Support TopoShape")
+        self._t(self.btn_support.setToolTip, "Coming soon: support the development of TopoShape")
+        self.btn_support.setEnabled(False)
+        root.addWidget(self.btn_support)
 
         self.btn_browse.clicked.connect(self.browse)
         self.btn_close.clicked.connect(self.reject)

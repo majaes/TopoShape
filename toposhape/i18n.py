@@ -160,6 +160,21 @@ FR = {
     # --- plugin
     "TopoShape - Reveal relief": "TopoShape - Révéler le relief",
     "TopoShape: %s": "TopoShape : %s",
+    # --- mises à jour (anbmng.com) et soutien
+    "Updates from anbmng.com (optional)":
+        "Mises à jour depuis anbmng.com (facultatif)",
+    "Adds the anbmng.com plugin repository to QGIS (Plugins > Manage and Install Plugins > Settings): "
+    "QGIS then tells you when a new version is available. TopoShape sends nothing itself. "
+    "Unticking removes the repository.":
+        "Ajoute le dépôt de plugins anbmng.com à QGIS (Extensions > Installer/Gérer les extensions > Paramètres) : "
+        "QGIS vous signale alors toute nouvelle version. TopoShape n'envoie rien lui-même. "
+        "Décocher retire le dépôt.",
+    "The anbmng.com repository was added: QGIS will report new versions (reopen the plugin manager to see it)":
+        "Le dépôt anbmng.com a été ajouté : QGIS signalera les nouvelles versions (rouvrez le gestionnaire "
+        "d'extensions pour le voir)",
+    "The anbmng.com repository was removed": "Le dépôt anbmng.com a été retiré",
+    "Support TopoShape": "Soutenir TopoShape",
+    "Coming soon: support the development of TopoShape": "Bientôt : soutenir le développement de TopoShape",
     # --- À propos (étiquettes)
     "Developer": "Développeur",
     "Links": "Liens",

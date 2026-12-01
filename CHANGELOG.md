@@ -6,7 +6,7 @@ All notable changes to TopoShape are documented here. The format follows
 ## [Unreleased]
 
 ### Added
-- `metadata.txt` now carries everything anbmng.com needs to fill the project page at upload: `features`, `faq`, `data_safety` and French variants (`*_fr`); the version log in it is kept brief. `dev/build_zip.py` refuses to build when one is missing and `tests/test_metadata.py` checks them.
+- The ZIP embeds `toposhape/anbmng_listing.json` (generated from `metadata.txt` and `dev/listing.json`): description, features, FAQ, data safety and a brief release note in French and English, which anbmng.com reads at upload to fill the project page. The build stops when something is missing; the ZIP now also contains the `LICENSE`.
 
 ## [0.9.2] - 2026-11-30
 

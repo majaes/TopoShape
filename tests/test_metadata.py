@@ -1,12 +1,14 @@
 # -*- coding: utf-8 -*-
 # SPDX-License-Identifier: GPL-3.0-or-later
-"""metadata.txt must stay complete: anbmng.com fills the project page (description, features, FAQ, data safety,
-version log) from it when the ZIP is uploaded, and the version must agree everywhere."""
+"""The data anbmng.com reads at upload (metadata.txt + the embedded anbmng_listing.json) must stay complete and
+consistent with the version."""
 
+import json
 import os
 import re
 import sys
 import unittest
+import zipfile
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 sys.path.insert(0, os.path.join(ROOT, "dev"))
@@ -15,42 +17,37 @@ import build_zip  # noqa: E402
 
 
 class MetadataTests(unittest.TestCase):
-    def setUp(self):
-        self.meta = build_zip.read_metadata()
-
-    def lines(self, key):
-        return [ln for ln in self.meta[key].splitlines() if ln]
-
-    def test_complete_for_the_website(self):
-        build_zip.check_metadata()
+    def test_listing_builds(self):
+        listing = build_zip.build_listing()
+        self.assertEqual(listing["schema"], 1)
+        self.assertEqual(listing["version"], build_zip.version())
+        self.assertLessEqual(len(listing["tagline"]["fr"]), 50)
 
     def test_version_is_consistent(self):
-        version = self.meta["version"]
+        version = build_zip.version()
         for name in ("README.md", "README.fr.md"):
             with open(os.path.join(ROOT, name), encoding="utf8") as f:
                 self.assertIn("version-%s-" % version, f.read(), name)
         with open(os.path.join(ROOT, "CHANGELOG.md"), encoding="utf8") as f:
             self.assertRegex(f.read(), r"## \[%s\]" % re.escape(version))
-        self.assertTrue(self.meta["changelog"].startswith(version))
 
-    def test_changelog_is_brief(self):
-        self.assertLessEqual(len(self.meta["changelog"].splitlines()), 12)
-        for line in self.meta["changelog"].splitlines():
-            self.assertLessEqual(len(line), 140, line)
+    def test_metadata_changelog_is_brief(self):
+        lines = build_zip.metadata()["changelog"].splitlines()
+        self.assertLessEqual(len(lines), 12)
+        self.assertTrue(all(len(line) <= 140 for line in lines))
 
-    def test_faq_pairs(self):
-        for key in ("faq", "faq_fr"):
-            lines = self.lines(key)
-            self.assertEqual([ln[:2] for ln in lines], ["Q:", "A:"] * (len(lines) // 2), key)
+    def test_qgis_fields(self):
+        meta = build_zip.metadata()
+        self.assertTrue(meta["homepage"].startswith("https://"))
+        self.assertEqual(meta["qgisminimumversion"], "3.44")
+        self.assertEqual(meta["supportsqt6"].lower(), "true")
 
-    def test_both_languages_have_the_same_number_of_items(self):
-        for en, fr in (("features", "features_fr"), ("faq", "faq_fr")):
-            self.assertEqual(len(self.lines(en)), len(self.lines(fr)), en)
-
-    def test_links_and_versions(self):
-        self.assertTrue(self.meta["homepage"].startswith("https://"))
-        self.assertEqual(self.meta["qgisminimumversion"], "3.44")
-        self.assertEqual(self.meta["supportsqt6"].lower(), "true")
+    def test_zip_contains_licence_and_listing(self):
+        with zipfile.ZipFile(build_zip.main()) as z:
+            names = z.namelist()
+            self.assertIn("toposhape/LICENSE", names)
+            self.assertIn("toposhape/metadata.txt", names)
+            self.assertEqual(json.loads(z.read("toposhape/anbmng_listing.json"))["name"], "TopoShape")
 
 
 if __name__ == "__main__":

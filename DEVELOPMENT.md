@@ -75,9 +75,11 @@ powershell -ExecutionPolicy Bypass -File install.ps1   # install into the QGIS 3
 - Commit messages: short imperative summary, details in the body.
 - License: GPL v3 or later; keep the `SPDX-License-Identifier` header in every source file.
 
-## metadata.txt and anbmng.com
+## Project page on anbmng.com
 
-At upload, anbmng.com reads `metadata.txt` from the ZIP and fills the project page: `about` / `description` (description),
-`features` (characteristics), `faq` (alternating `Q:` / `A:` lines), `data_safety`, `changelog` (kept brief), plus the
-`*_fr` variants for the French page. Indented lines continue the previous value, and values must not contain `=` in
-list items. `python dev/build_zip.py` stops when a required field is missing; update these fields with every release.
+`metadata.txt` stays standard QGIS. The page texts live in `dev/listing.json` (tagline, description with features,
+FAQ, data safety, one brief release note per version, in `fr` and `en`). `python dev/build_zip.py` combines them with
+`metadata.txt` into `toposhape/anbmng_listing.json` inside the ZIP; anbmng.com reads that file at upload and pre-fills the
+description, features, FAQ, data safety and release notes without overwriting what the owner typed. The build stops when
+a field is missing (tagline at most 50 characters, a release note for the current version, FR and EN in step).
+For every release: add the version's note to `dev/listing.json`, update `metadata.txt` and rebuild.

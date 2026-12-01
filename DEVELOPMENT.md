@@ -74,3 +74,10 @@ powershell -ExecutionPolicy Bypass -File install.ps1   # install into the QGIS 3
 - Code comments and UI strings: new UI strings must be written in English and added to `i18n.FR`.
 - Commit messages: short imperative summary, details in the body.
 - License: GPL v3 or later; keep the `SPDX-License-Identifier` header in every source file.
+
+## metadata.txt and anbmng.com
+
+At upload, anbmng.com reads `metadata.txt` from the ZIP and fills the project page: `about` / `description` (description),
+`features` (characteristics), `faq` (alternating `Q:` / `A:` lines), `data_safety`, `changelog` (kept brief), plus the
+`*_fr` variants for the French page. Indented lines continue the previous value, and values must not contain `=` in
+list items. `python dev/build_zip.py` stops when a required field is missing; update these fields with every release.

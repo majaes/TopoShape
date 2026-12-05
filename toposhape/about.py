@@ -98,12 +98,15 @@ GitHub : <a href="{profile}">@majaes</a><br>
                    "<a href=\"https://dwtkns.com/srtm30m/\">dwtkns.com/srtm30m</a> (Derek Watkins)."),
         src_gebco=t("<b>GEBCO_2026 Grid</b> (15 arc-seconds, about 450 m), the reference bathymetry of the world's "
                     "oceans. Elevations in metres, negative under water. No account needed. GEBCO Compilation Group "
-                    "(2026) GEBCO 2026 Grid, doi:10.5285/4f68d5c7-45eb-f999-e063-7086abc036fa, served by the Australian Antarctic Data Centre mirror on Source Cooperative, or by CEDA. "
+                    "(2026) GEBCO 2026 Grid, doi:10.5285/4f68d5c7-45eb-f999-e063-7086abc036fa, "
+                    "served by the Australian Antarctic Data Centre mirror on "
+                    "Source Cooperative, or by CEDA. "
                     "Not for navigation or safety at sea.",
                     "<b>GEBCO_2026 Grid</b> (15 secondes d'arc, environ 450 m), la bathymétrie de référence des "
                     "océans du monde. Altitudes en mètres, négatives sous l'eau. Aucun compte nécessaire. GEBCO "
                     "Compilation Group (2026) GEBCO 2026 Grid, doi:10.5285/4f68d5c7-45eb-f999-e063-7086abc036fa, "
-                    "diffusée par le miroir de l'Australian Antarctic Data Centre (Source Cooperative) ou par le CEDA. Ne pas utiliser pour la navigation ni la sécurité en mer."),
+                    "diffusée par le miroir de l'Australian Antarctic Data Centre "
+                    "(Source Cooperative) ou par le CEDA. Ne pas utiliser pour la navigation ni la sécurité en mer."),
         h_credits=t("Credits", "Crédits"),
         credits=t("Elevation data: NASA / NGA / USGS (SRTM) and GEBCO Compilation Group. "
                   "Built with QGIS, GDAL and NumPy.",

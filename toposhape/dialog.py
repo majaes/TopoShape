@@ -688,7 +688,7 @@ class ReliefDialog(QWidget):
             "%s=%s" % (k, v) for k, v in dataclasses.asdict(p).items() if k not in skip))
         self._log(tr("Output: %s") % (self.output_path() or tr("[temporary file]")))
         self._log(tr("Running…"))
-        self.tabs.setCurrentIndex(1)
+        self.tabs.setCurrentWidget(self.log_page)
         self._t0 = time.time()
         self._task = start_relief_task(
             self.iface, d["path"], p, self.output_path(), name, load=self.chk_open.isChecked(),

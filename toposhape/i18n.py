@@ -196,10 +196,10 @@ FR = {
     "Download": "Télécharger",
     "Tiles": "Tuiles",
     "Show the tile grid, then click a tile to select it or drag a rectangle to select every tile "
-    "inside (Ctrl+drag unselects). Pan with the middle button.":
+    "inside (Ctrl+drag unselects). Zoom with the mouse wheel, pan with the middle button.":
         "Affichez la grille des tuiles, puis cliquez sur une tuile pour la sélectionner ou tracez un rectangle "
-        "pour sélectionner toutes les tuiles qu'il contient (Ctrl+glisser pour désélectionner). Déplacez la carte "
-        "avec le bouton du milieu.",
+        "pour sélectionner toutes les tuiles qu'il contient (Ctrl+glisser pour désélectionner). Zoomez avec la "
+        "molette, déplacez la carte avec le bouton du milieu.",
     "Pick tiles on the map": "Choisir les tuiles sur la carte",
     "Click to show the tile grid and pick tiles; click again to hide it":
         "Cliquez pour afficher la grille et choisir des tuiles ; cliquez à nouveau pour la masquer",
@@ -212,18 +212,12 @@ FR = {
         "Centre la carte sur ces coordonnées ou cette tuile (comme Entrée)",
     "Remove": "Retirer",
     "Clear": "Vider",
-    "Source: AWS Terrain Tiles (SRTM 1″, about 30 m, 60°N-56°S). No account needed.":
-        "Source : AWS Terrain Tiles (SRTM 1″, environ 30 m, 60°N-56°S). Aucun compte nécessaire.",
     "Download folder": "Dossier de téléchargement",
     "Choose the download folder": "Choisir le dossier de téléchargement",
     "Skip tiles already in the folder": "Ignorer les tuiles déjà présentes dans le dossier",
     "Add the tiles to the project when done": "Ajouter les tuiles au projet à la fin",
     "Combine several tiles into one virtual mosaic (.vrt)":
         "Réunir plusieurs tuiles en une mosaïque virtuelle (.vrt)",
-    "Tile index and idea: <a href=\"https://dwtkns.com/srtm30m/\">dwtkns.com/srtm30m</a> (Derek "
-    "Watkins). Elevation data: NASA / NGA / USGS, via AWS Open Data.":
-        "Index des tuiles et idée : <a href=\"https://dwtkns.com/srtm30m/\">dwtkns.com/srtm30m</a> (Derek "
-        "Watkins). Données d'altitude : NASA / NGA / USGS, via AWS Open Data.",
     "Selected tiles: %d": "Tuiles sélectionnées : %d",
     "About %d MB to download (%d tile(s)).": "Environ %d Mo à télécharger (%d tuile(s)).",
     "Select at least one tile on the map.": "Sélectionnez au moins une tuile sur la carte.",
@@ -243,13 +237,8 @@ FR = {
     "Elevation source": "Source d'altitude",
     "SRTM 1″ · land · 30 m": "SRTM 1″ · terres · 30 m",
     "GEBCO 2026 · land + sea floor · 450 m": "GEBCO 2026 · terres + fonds marins · 450 m",
-    "Source: GEBCO_2026 Grid (15 arc-seconds, about 450 m), the reference bathymetry of the world's oceans. "
-    "Elevations in metres, negative under water. No account needed.":
-        "Source : GEBCO_2026 Grid (15 secondes d'arc, environ 450 m), la bathymétrie de référence des océans du "
-        "monde. Altitudes en mètres, négatives sous l'eau. Aucun compte nécessaire.",
-    "GEBCO Compilation Group (2026) GEBCO 2026 Grid, doi:10.5285/4f68d5c7-45eb-f999-e063-7086abc036fa, "
-    "served by CEDA. Not for navigation or safety at sea.":
-        "GEBCO Compilation Group (2026) GEBCO 2026 Grid, doi:10.5285/4f68d5c7-45eb-f999-e063-7086abc036fa, "
-        "diffusée par le CEDA. Ne pas utiliser pour la navigation ni la sécurité en mer.",
+    "This source is not reachable right now (%s). Try again later or pick another source.":
+        "Cette source est inaccessible pour le moment (%s). Réessayez plus tard ou choisissez une autre source.",
+    "TopoShape: checking the download source": "TopoShape : vérification de la source de téléchargement",
     "Zoom in to see the GEBCO tile grid": "Zoomez pour voir la grille des tuiles GEBCO",
 }

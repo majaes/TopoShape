@@ -158,6 +158,16 @@ class DownloadTests(unittest.TestCase):
         self.assertEqual(dl.download_tile("N45E006", self.tmp.name), existing)
         self.assertEqual(Handler.seen, [])
 
+    def test_probe_tells_whether_a_source_answers(self):
+        ok, reason = dl.probe(self.url + "/gz/file")           # this test server refuses HEAD: the ranged GET is used
+        self.assertEqual((ok, reason), (True, ""))
+        ok, reason = dl.probe(self.url + "/missing")
+        self.assertFalse(ok)
+        self.assertIn("404", reason)
+        ok, reason = dl.probe("http://127.0.0.1:1/x", timeout=2)
+        self.assertFalse(ok)
+        self.assertIn("Network error", reason)
+
     def test_url(self):
         self.assertEqual(dl.tile_url("S01W001"),
                          "https://elevation-tiles-prod.s3.amazonaws.com/skadi/S01/S01W001.hgt.gz")
@@ -245,7 +255,7 @@ class GebcoTests(unittest.TestCase):
     def test_source_texts_have_a_french_translation(self):
         from toposhape import download_tab, i18n
 
-        for table in (download_tab.SOURCE_TITLES, download_tab.SOURCE_NOTES, download_tab.SOURCE_CREDITS):
+        for table in (download_tab.SOURCE_TITLES,):
             for key in download_tab.SOURCES:
                 self.assertIn(table[key], i18n.FR, table[key][:40])
 

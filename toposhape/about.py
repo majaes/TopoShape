@@ -54,6 +54,12 @@ GitHub : <a href="{profile}">@majaes</a><br>
 <h3>{h_compat}</h3>
 <p>{compat}</p>
 
+<h3>{h_sources}</h3>
+<ul>
+<li>{src_srtm}</li>
+<li>{src_gebco}</li>
+</ul>
+
 <h3>{h_credits}</h3>
 <p>{credits}</p>
 """.format(
@@ -83,13 +89,24 @@ GitHub : <a href="{profile}">@majaes</a><br>
         h_compat=t("Compatibility", "Compatibilité"),
         compat=t("QGIS 3.44 and later (Qt5) and QGIS 4.x (Qt6). Uses only GDAL and NumPy, both shipped with QGIS.",
                  "QGIS 3.44 et suivants (Qt5) et QGIS 4.x (Qt6). Utilise uniquement GDAL et NumPy, fournis avec QGIS."),
+        h_sources=t("Download tab sources", "Sources de l'onglet Télécharger"),
+        src_srtm=t("<b>SRTM 1″</b> (land, about 30 m, 60°N-56°S): AWS Terrain Tiles, no account needed. "
+                   "Elevation data: NASA / NGA / USGS, via AWS Open Data. Tile index and idea: "
+                   "<a href=\"https://dwtkns.com/srtm30m/\">dwtkns.com/srtm30m</a> (Derek Watkins).",
+                   "<b>SRTM 1″</b> (terres, environ 30 m, 60°N-56°S) : AWS Terrain Tiles, aucun compte nécessaire. "
+                   "Données d'altitude : NASA / NGA / USGS, via AWS Open Data. Index des tuiles et idée : "
+                   "<a href=\"https://dwtkns.com/srtm30m/\">dwtkns.com/srtm30m</a> (Derek Watkins)."),
+        src_gebco=t("<b>GEBCO_2026 Grid</b> (15 arc-seconds, about 450 m), the reference bathymetry of the world's "
+                    "oceans. Elevations in metres, negative under water. No account needed. GEBCO Compilation Group "
+                    "(2026) GEBCO 2026 Grid, doi:10.5285/4f68d5c7-45eb-f999-e063-7086abc036fa, served by CEDA. "
+                    "Not for navigation or safety at sea.",
+                    "<b>GEBCO_2026 Grid</b> (15 secondes d'arc, environ 450 m), la bathymétrie de référence des "
+                    "océans du monde. Altitudes en mètres, négatives sous l'eau. Aucun compte nécessaire. GEBCO "
+                    "Compilation Group (2026) GEBCO 2026 Grid, doi:10.5285/4f68d5c7-45eb-f999-e063-7086abc036fa, "
+                    "diffusée par le CEDA. Ne pas utiliser pour la navigation ni la sécurité en mer."),
         h_credits=t("Credits", "Crédits"),
-        credits=t("SRTM elevation data: NASA / NGA / USGS. SRTM tile index of the Download tab: "
-                  "<a href=\"https://dwtkns.com/srtm30m/\">dwtkns.com/srtm30m</a> (Derek Watkins). "
-                  "Bathymetry: GEBCO Compilation Group (GEBCO_2026 Grid), served by CEDA. "
+        credits=t("Elevation data: NASA / NGA / USGS (SRTM) and GEBCO Compilation Group. "
                   "Built with QGIS, GDAL and NumPy.",
-                  "Données d'altitude SRTM : NASA / NGA / USGS. Index des tuiles de l'onglet Télécharger : "
-                  "<a href=\"https://dwtkns.com/srtm30m/\">dwtkns.com/srtm30m</a> (Derek Watkins). "
-                  "Bathymétrie : GEBCO Compilation Group (GEBCO_2026 Grid), diffusée par le CEDA. "
+                  "Données d'altitude : NASA / NGA / USGS (SRTM) et GEBCO Compilation Group. "
                   "Réalisé avec QGIS, GDAL et NumPy."),
     )

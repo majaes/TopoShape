@@ -28,6 +28,13 @@ class Cancelled(Exception):
     pass
 
 
+def check(opener=None):
+    """Is the GEBCO file reachable on the CEDA server? Returns (ok, reason)."""
+    from . import srtm_download
+
+    return srtm_download.probe(URL, opener)
+
+
 def tile_path(name, folder):
     return os.path.join(folder, "GEBCO_%s.tif" % name)
 

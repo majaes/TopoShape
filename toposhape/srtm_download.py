@@ -75,6 +75,33 @@ def fetch(url, dest, progress=None, cancelled=None, opener=None, timeout=60):
     return written
 
 
+def probe(url, opener=None, timeout=8):
+    """Quick availability test of a source: (True, "") when the server answers, else (False, reason).
+    A HEAD request is tried first, then a one-byte ranged GET for servers that refuse HEAD."""
+    opener = opener or urllib.request.build_opener()
+    reason = ""
+    for method, headers in (("HEAD", {}), ("GET", {"Range": "bytes=0-0"})):
+        request = urllib.request.Request(url, method=method, headers=dict(headers, **{"User-Agent": USER_AGENT}))
+        try:
+            with opener.open(request, timeout=timeout) as response:
+                if 200 <= response.status < 400:
+                    return True, ""
+                reason = "The server answered %d." % response.status
+        except urllib.error.HTTPError as e:
+            e.close()
+            reason = "The server answered %d %s." % (e.code, e.reason)
+            if e.code not in (400, 403, 405, 501):
+                break
+        except (urllib.error.URLError, OSError) as e:
+            return False, "Network error: %s" % getattr(e, "reason", e)
+    return False, reason
+
+
+def check(opener=None):
+    """Is the AWS Terrain Tiles server reachable? (a tile that always exists is asked for)"""
+    return probe(tile_url("N45E006"), opener)
+
+
 def _remove(path):
     try:
         os.remove(path)

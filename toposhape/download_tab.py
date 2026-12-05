@@ -5,6 +5,7 @@
 them into a folder chosen by the user."""
 
 import os
+import time
 
 import numpy as np
 from qgis.core import (
@@ -12,7 +13,7 @@ from qgis.core import (
     QgsRectangle, QgsSettings, QgsTask,
 )
 from qgis.gui import QgsFileWidget, QgsMapCanvasItem, QgsMapTool, QgsRubberBand
-from qgis.PyQt.QtCore import QPointF, QRectF, Qt, pyqtSignal
+from qgis.PyQt.QtCore import QPointF, QRectF, Qt, QTimer, pyqtSignal
 from qgis.PyQt.QtGui import QColor, QPen, QPolygonF
 from qgis.PyQt.QtWidgets import (
     QCheckBox, QComboBox, QFrame, QGroupBox, QHBoxLayout, QLabel, QLineEdit, QListWidget, QProgressBar, QPushButton,
@@ -27,23 +28,14 @@ TILE_ESTIMATE_MB = 20          # a gzipped 1° SRTM tile weighs roughly 10-25 MB
 GEBCO_BAND_MB = 25             # GEBCO: traffic for one latitude band of 1° (the tiles of a band are read together)
 GEBCO_MAX_DRAWN = 6000         # the GEBCO grid has 64 800 cells: it is drawn only once zoomed in
 SOURCES = ("srtm", "gebco")
+SOURCE_TTL = 300               # seconds a positive availability answer is trusted
+SOURCE_RETRY_MS = 60000        # an unavailable source is checked again after this delay
 SETTINGS_FOLDER = "TopoShape/downloadFolder"
 MAX_SLOW_TILES = 1500          # grids in a CRS other than EPSG:4326 / 3857 are drawn tile by tile
 _tasks = []                    # keeps the running download tasks alive
 SOURCE_TITLES = {
     "srtm": "SRTM 1″ · land · 30 m",
     "gebco": "GEBCO 2026 · land + sea floor · 450 m",
-}
-SOURCE_NOTES = {
-    "srtm": "Source: AWS Terrain Tiles (SRTM 1″, about 30 m, 60°N-56°S). No account needed.",
-    "gebco": "Source: GEBCO_2026 Grid (15 arc-seconds, about 450 m), the reference bathymetry of the world's oceans. "
-             "Elevations in metres, negative under water. No account needed.",
-}
-SOURCE_CREDITS = {
-    "srtm": "Tile index and idea: <a href=\"https://dwtkns.com/srtm30m/\">dwtkns.com/srtm30m</a> (Derek "
-            "Watkins). Elevation data: NASA / NGA / USGS, via AWS Open Data.",
-    "gebco": "GEBCO Compilation Group (2026) GEBCO 2026 Grid, doi:10.5285/4f68d5c7-45eb-f999-e063-7086abc036fa, "
-             "served by CEDA. Not for navigation or safety at sea.",
 }
 
 
@@ -312,6 +304,24 @@ class DownloadTask(QgsTask):
         return True
 
 
+class SourceCheckTask(QgsTask):
+    """Asks a source's server, in the background, whether it answers (so that useless downloads are not started)."""
+
+    def __init__(self, source):
+        super().__init__(tr("TopoShape: checking the download source"), _can_cancel())
+        self.source = source
+        self.ok, self.reason = True, ""
+
+    def run(self):
+        check = gebco_download.check if self.source == "gebco" else srtm_download.check
+        try:
+            self.ok, self.reason = check()
+        except Exception as e:  # noqa: BLE001  (an unexpected error is not proof that the source is down)
+            log.warning("Source check failed unexpectedly: %s" % e)
+            self.ok, self.reason = True, ""
+        return True
+
+
 class DownloadPage(QWidget):
     """The “Download” tab: scrollable content (tiles, destination) and a fixed bar with the progress and buttons."""
 
@@ -328,6 +338,11 @@ class DownloadPage(QWidget):
         self._previous_tool = None
         self._basemap_id = None
         self._task = None
+        self._status = {}          # source -> (reachable, reason, time of the check)
+        self._checking = set()
+        self._retry = QTimer(self)
+        self._retry.setSingleShot(True)
+        self._retry.timeout.connect(lambda: self.check_source(True))
         self._build()
         QgsProject.instance().layersRemoved.connect(self._layers_removed)
         self.retranslate()
@@ -343,23 +358,68 @@ class DownloadPage(QWidget):
         index = self.cmb_source.currentIndex()
         self.cmb_source.blockSignals(True)
         for i, key in enumerate(SOURCES):
-            self.cmb_source.setItemText(i, tr(SOURCE_TITLES[key]))
+            self.cmb_source.setItemText(i, ("⚠ " if self.unavailable(key) else "") + tr(SOURCE_TITLES[key]))
         self.cmb_source.setCurrentIndex(max(index, 0))
         self.cmb_source.blockSignals(False)
-        self.lbl_source.setText(tr(SOURCE_NOTES[self.source]))
-        self.lbl_credit.setText(tr(SOURCE_CREDITS[self.source]))
+        reason = self._status.get(self.source, (True, ""))[1]
+        self.cmb_source.setToolTip(tr("This source is not reachable right now (%s). Try again later or pick another "
+                                      "source.") % reason if self.unavailable() else "")
         self._update_summary()
+
+    # ------------------------------------------------------------------ availability of the sources
+    def unavailable(self, key=None):
+        """True when the last check found the source unreachable."""
+        status = self._status.get(key or self.source)
+        return bool(status) and not status[0]
+
+    def check_source(self, force=False):
+        """Starts a background check of the chosen source (nothing when a recent answer says it is reachable)."""
+        key = self.source
+        status = self._status.get(key)
+        if key in self._checking or (not force and status and status[0] and time.time() - status[2] < SOURCE_TTL):
+            return
+        task = SourceCheckTask(key)
+        task.taskCompleted.connect(lambda: self._source_checked(task))
+        task.taskTerminated.connect(lambda: self._source_checked(task))
+        self._checking.add(key)
+        _tasks.append(task)
+        QgsApplication.taskManager().addTask(task)
+
+    def _source_checked(self, task):
+        if task in _tasks:
+            _tasks.remove(task)
+        if task.source not in self._checking:
+            return
+        self._checking.discard(task.source)
+        if task.isCanceled():
+            return
+        was_down = self.unavailable(task.source)
+        self._status[task.source] = (task.ok, task.reason, time.time())
+        if not task.ok:
+            log.warning("Source %s unreachable: %s" % (task.source, task.reason))
+            self._log("⚠ %s: %s" % (task.source.upper(), task.reason))
+            if not was_down and task.source == self.source:
+                self.iface.messageBar().pushMessage(
+                    "TopoShape", tr("This source is not reachable right now (%s). Try again later or pick another "
+                                    "source.") % task.reason, level=_level("Warning"), duration=8)
+            self._retry.start(SOURCE_RETRY_MS)
+        self.retranslate()
 
     @property
     def source(self):
         key = self.cmb_source.currentData() if hasattr(self, "cmb_source") else None
         return key if key in SOURCES else "srtm"
 
+    def _folder_changed(self, path):
+        QgsSettings().setValue(SETTINGS_FOLDER, path)
+        self._update_summary()
+
     def _source_changed(self, _index):
         """Another source: the selection of the previous one does not apply any more."""
         self.selected = []
         self.retranslate()
         self._selection_changed()
+        self.check_source()
 
     def _tile_exists(self, name):
         if self.source == "gebco":
@@ -417,7 +477,7 @@ class DownloadPage(QWidget):
         self.lbl_help.setEnabled(False)
         self._t(self.lbl_help.setText,
                 "Show the tile grid, then click a tile to select it or drag a rectangle to select every tile "
-                "inside (Ctrl+drag unselects). Pan with the middle button.")
+                "inside (Ctrl+drag unselects). Zoom with the mouse wheel, pan with the middle button.")
         lay.addWidget(self.lbl_help)
         self.btn_pick = self._tall(QPushButton())
         self.btn_pick.setCheckable(True)
@@ -467,10 +527,6 @@ class DownloadPage(QWidget):
 
         # ---- destination
         box, lay = self._group("Download")
-        self.lbl_source = QLabel()
-        self.lbl_source.setWordWrap(True)
-        self.lbl_source.setEnabled(False)
-        lay.addWidget(self.lbl_source)
         lbl = QLabel()
         self._t(lbl.setText, "Download folder")
         lay.addWidget(lbl)
@@ -482,7 +538,7 @@ class DownloadPage(QWidget):
             self.folder.setStorageMode(QgsFileWidget.GetDirectory)
         self._t(self.folder.setDialogTitle, "Choose the download folder")
         self.folder.setFilePath(QgsSettings().value(SETTINGS_FOLDER, "") or "")
-        self.folder.fileChanged.connect(lambda p: QgsSettings().setValue(SETTINGS_FOLDER, p))
+        self.folder.fileChanged.connect(self._folder_changed)
         lay.addWidget(self.folder)
         self.chk_skip = QCheckBox()
         self._t(self.chk_skip.setText, "Skip tiles already in the folder")
@@ -496,12 +552,6 @@ class DownloadPage(QWidget):
         for chk in (self.chk_skip, self.chk_add, self.chk_vrt):
             lay.addWidget(chk)
         v.addWidget(box)
-        self.lbl_credit = QLabel()
-        self.lbl_credit.setWordWrap(True)
-        self.lbl_credit.setOpenExternalLinks(True)
-        self.lbl_credit.setEnabled(False)
-        self.lbl_credit.setText("")
-        v.addWidget(self.lbl_credit)
         v.addStretch(1)
 
         # ---- fixed bar: summary, progress, buttons
@@ -538,6 +588,8 @@ class DownloadPage(QWidget):
         """False when the tab is hidden or the panel closed: the grid and the picker are switched off."""
         if not active:
             self.btn_pick.setChecked(False)
+        else:
+            self.check_source()
 
     def _pick_toggled(self, on):
         if on:
@@ -609,6 +661,7 @@ class DownloadPage(QWidget):
             QgsProject.instance().layersRemoved.disconnect(self._layers_removed)
         except (TypeError, RuntimeError):
             pass
+        self._retry.stop()
         self.btn_pick.setChecked(False)
         if self._grid is not None:
             try:
@@ -698,15 +751,30 @@ class DownloadPage(QWidget):
             mb = bands * GEBCO_BAND_MB
         else:
             mb = n * TILE_ESTIMATE_MB
-        self.lbl_summary.setText(tr("About %d MB to download (%d tile(s)).") % (mb, n) if n
-                                 else tr("Select at least one tile on the map."))
-        self.btn_download.setEnabled(n > 0 and self._task is None)
+        down = self.unavailable()
+        if down:
+            self.lbl_summary.setText(tr("This source is not reachable right now (%s). Try again later or pick "
+                                        "another source.") % self._status[self.source][1])
+        elif not n:
+            self.lbl_summary.setText(tr("Select at least one tile on the map."))
+        elif not self.folder.filePath().strip():
+            self.lbl_summary.setText(tr("Choose a download folder first."))
+        else:
+            self.lbl_summary.setText(tr("About %d MB to download (%d tile(s)).") % (mb, n))
+        self.btn_download.setEnabled(n > 0 and self._task is None and bool(self.folder.filePath().strip())
+                                     and not down)
 
     # ------------------------------------------------------------------ download
     def start_download(self):
         bar = self.iface.messageBar()
         folder = self.folder.filePath().strip()
         if not self.selected or self._task is not None:
+            return
+        if self.unavailable():
+            self.check_source(True)
+            bar.pushMessage("TopoShape", tr("This source is not reachable right now (%s). Try again later or pick "
+                                            "another source.") % self._status[self.source][1],
+                            level=_level("Warning"), duration=6)
             return
         if not folder:
             bar.pushMessage("TopoShape", tr("Choose a download folder first."), level=_level("Warning"), duration=5)

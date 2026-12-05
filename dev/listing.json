@@ -166,6 +166,10 @@
     ]
   },
   "releases": {
+    "0.9.4": {
+      "en": "Download: instant cancel, source check within seconds, narrower panel.",
+      "fr": "Téléchargement : annulation immédiate, vérification de la source en quelques secondes, panneau plus étroit."
+    },
     "0.9.3": {
       "en": "Download tab: SRTM and GEBCO (sea floor) tiles picked on the map, no account.",
       "fr": "Onglet Télécharger : tuiles SRTM et GEBCO (fonds marins) choisies sur la carte, sans compte."

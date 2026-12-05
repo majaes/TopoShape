@@ -5,6 +5,8 @@ All notable changes to TopoShape are documented here. The format follows
 
 ## [Unreleased]
 
+## [0.9.4] - 2026-12-06
+
 ### Fixed
 - Cancel now answers at once during a download, even when the server is slow or stalled (the network work runs in a helper thread that stops by itself); the GEBCO progress is finer and its network timeout shorter.
 - The check of a download source takes at most a few seconds (one HEAD request, hard 6 s deadline): a slow answer no longer blocks the download, only a clearly dead server (no connection, 404, 5xx) does, and no check is made while a download runs.

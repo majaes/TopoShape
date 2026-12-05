@@ -20,6 +20,7 @@ from qgis.PyQt.QtWidgets import (
 
 from . import core, detect, i18n, log, updates
 from .about import about_html
+from .download_tab import DownloadPage
 from .i18n import tr
 from .palette_widget import PaletteEditor, _icon_button
 from .preview import LivePreview
@@ -181,9 +182,8 @@ class ReliefDialog(QWidget):
             w.retranslate()
         self.palette.retranslate()
         self.setWindowTitle(tr("TopoShape - Reveal relief"))
-        self.tabs.setTabText(0, tr("Settings"))
-        self.tabs.setTabText(1, tr("Log"))
-        self.tabs.setTabText(2, tr("About"))
+        self._retitle_tabs()
+        self.download.retranslate()
         self.about.setHtml(about_html(i18n.language()))
         self.btn_en.blockSignals(True)
         self.btn_fr.blockSignals(True)
@@ -192,6 +192,15 @@ class ReliefDialog(QWidget):
         self.btn_en.blockSignals(False)
         self.btn_fr.blockSignals(False)
         self.refresh_layers()      # placeholder, "(disk)" suffixes and the info line
+
+    def _retitle_tabs(self):
+        for page, text in ((self._settings_page, "Settings"), (self.download, "Download"), (self.log_page, "Log"),
+                           (self.about_page, "About")):
+            self.tabs.setTabText(self.tabs.indexOf(page), tr(text))
+
+    def _update_download_active(self):
+        """The tile grid is shown on the map only while the Download tab is visible."""
+        self.download.set_active(self.isVisible() and self.tabs.currentWidget() is self.download)
 
     def _on_updates_toggled(self, checked):
         """Optional update repository (anbmng.com): added/removed in the QGIS plugin manager settings."""
@@ -344,7 +353,13 @@ class ReliefDialog(QWidget):
         self.chk_open.setChecked(True)
         v.addWidget(self.chk_open)
         v.addStretch(1)
+        self._settings_page = scroll
         self.tabs.addTab(scroll, "")
+
+        # ---- Download tab (SRTM tiles picked on the map canvas)
+        self.download = DownloadPage(self.iface, self._log)
+        self.tabs.addTab(self.download, "")
+        self.tabs.currentChanged.connect(lambda _i: self._update_download_active())
 
         # ---- Log tab
         page_log = QWidget()
@@ -365,6 +380,7 @@ class ReliefDialog(QWidget):
             b.setAutoRaise(True)
             tb.addWidget(b)
         lv.addLayout(tb)
+        self.log_page = page_log
         self.tabs.addTab(page_log, "")
         self.btn_log_save.clicked.connect(self.save_log)
         self.btn_log_copy.clicked.connect(lambda: QgsApplication.clipboard().setText(self.log.toPlainText()))
@@ -386,10 +402,9 @@ class ReliefDialog(QWidget):
         self.about = QTextBrowser()
         self.about.setOpenExternalLinks(True)
         abv.addWidget(self.about, 1)
+        self.about_page = page_about
         self.tabs.addTab(page_about, "")
-        self.tabs.setTabText(0, tr("Settings"))
-        self.tabs.setTabText(1, tr("Log"))
-        self.tabs.setTabText(2, tr("About"))
+        self._retitle_tabs()
         self.about.setHtml(about_html(i18n.language()))
 
         # ---- progress + buttons
@@ -567,10 +582,12 @@ class ReliefDialog(QWidget):
     def showEvent(self, event):  # noqa: N802
         super().showEvent(event)
         self._live_sync()
+        self._update_download_active()
 
     def hideEvent(self, event):  # noqa: N802
         self.preview.stop()   # panel hidden / closed: the preview is deactivated
         super().hideEvent(event)
+        self._update_download_active()
 
     def reject(self):
         """Close button: hides the panel."""

@@ -84,6 +84,10 @@ GitHub : <a href="{profile}">@majaes</a><br>
         compat=t("QGIS 3.44 and later (Qt5) and QGIS 4.x (Qt6). Uses only GDAL and NumPy, both shipped with QGIS.",
                  "QGIS 3.44 et suivants (Qt5) et QGIS 4.x (Qt6). Utilise uniquement GDAL et NumPy, fournis avec QGIS."),
         h_credits=t("Credits", "Crédits"),
-        credits=t("SRTM elevation data: NASA / NGA / USGS. Built with QGIS, GDAL and NumPy.",
-                  "Données d'altitude SRTM : NASA / NGA / USGS. Réalisé avec QGIS, GDAL et NumPy."),
+        credits=t("SRTM elevation data: NASA / NGA / USGS. SRTM tile index of the Download tab: "
+                  "<a href=\"https://dwtkns.com/srtm30m/\">dwtkns.com/srtm30m</a> (Derek Watkins). "
+                  "Built with QGIS, GDAL and NumPy.",
+                  "Données d'altitude SRTM : NASA / NGA / USGS. Index des tuiles de l'onglet Télécharger : "
+                  "<a href=\"https://dwtkns.com/srtm30m/\">dwtkns.com/srtm30m</a> (Derek Watkins). "
+                  "Réalisé avec QGIS, GDAL et NumPy."),
     )

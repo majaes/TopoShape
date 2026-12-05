@@ -109,6 +109,7 @@ class TopoShapePlugin:
             if self.dialog is not None:
                 i18n.remove_listener(self.dialog.retranslate)
                 self.dialog.disconnect_project()
+                self.dialog.download.shutdown()
                 self.dialog.preview.remove()
             if self.dock is not None:
                 self.iface.removeDockWidget(self.dock)

@@ -42,6 +42,11 @@ docs/images/          README screenshots
 - **i18n**: UI strings in the code are English; `i18n.FR` maps them to French. Widgets register their texts with
   `ReliefDialog._t(setter, text)` so the language toggle can re-apply them without rebuilding the panel.
 
+## Download tab
+
+`srtm_tiles.py` (names, bundled index `data/srtm_tiles.txt`), `srtm_download.py` (engine, no Qt, tested against local HTTP
+servers in `tests/test_download.py`) and `download_tab.py` (tab, canvas grid item, picker tool, `QgsTask`). Redirects are followed by hand so the Earthdata token never leaves Earthdata hosts. The NASA path needs a real token to be tested end to end; the AWS path needs none.
+
 ## Tests
 
 The engine and plugin-logic tests need GDAL and NumPy, available in the Python bundled with QGIS:

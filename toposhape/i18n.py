@@ -192,4 +192,56 @@ FR = {
     "License": "Licence",
     "Compatibility": "Compatibilité",
     "Credits": "Crédits",
+    # --- onglet Télécharger
+    "Download": "Télécharger",
+    "Click a tile on the map to select it, drag a rectangle to select every tile inside it "
+    "(Ctrl+drag unselects). Pan with the middle button or the wheel; turn the picker off to use "
+    "the other map tools.":
+        "Cliquez sur une tuile de la carte pour la sélectionner, tracez un rectangle pour sélectionner toutes les "
+        "tuiles qu'il contient (Ctrl+glisser pour désélectionner). Déplacez la carte avec le bouton du milieu ; "
+        "désactivez le sélecteur pour utiliser les autres outils de la carte.",
+    "Pick tiles on the map": "Choisir les tuiles sur la carte",
+    "Go to “lat, lon” or a tile name (N45E006)…": "Aller à « lat, lon » ou à une tuile (N45E006)…",
+    "Add a basemap": "Ajouter un fond de carte",
+    "Adds an OpenStreetMap XYZ layer under the other layers, to find your way":
+        "Ajoute une couche XYZ OpenStreetMap sous les autres couches, pour se repérer",
+    "Remove": "Retirer",
+    "Clear": "Vider",
+    "Data source": "Source des données",
+    "NASA SRTM 1″ (Earthdata token required)": "NASA SRTM 1″ (jeton Earthdata requis)",
+    "AWS Terrain Tiles 1″ (no account)": "AWS Terrain Tiles 1″ (sans compte)",
+    "NASA Earthdata token": "Jeton NASA Earthdata",
+    "Paste your Earthdata token (kept in memory only)": "Collez votre jeton Earthdata (gardé en mémoire seulement)",
+    "Create a free account": "Créer un compte gratuit",
+    "Generate a token": "Générer un jeton",
+    "Opens your Earthdata profile: use “Generate Token” there":
+        "Ouvre votre profil Earthdata : utilisez « Generate Token » à cet endroit",
+    "Download folder": "Dossier de téléchargement",
+    "Choose the download folder": "Choisir le dossier de téléchargement",
+    "Skip tiles already in the folder": "Ignorer les tuiles déjà présentes dans le dossier",
+    "Add the tiles to the project when done": "Ajouter les tuiles au projet à la fin",
+    "Combine several tiles into one virtual mosaic (.vrt)":
+        "Réunir plusieurs tuiles en une mosaïque virtuelle (.vrt)",
+    "Selected tiles: %d": "Tuiles sélectionnées : %d",
+    "About %d MB to download (%d tiles).": "Environ %d Mo à télécharger (%d tuiles).",
+    "Select at least one tile on the map.": "Sélectionnez au moins une tuile sur la carte.",
+    "No SRTM tile here (sea or outside 60°N-56°S).": "Aucune tuile SRTM ici (mer ou hors de 60°N-56°S).",
+    "Type “lat, lon” in degrees (for example 45.5, 6.2) or a tile name.":
+        "Saisissez « lat, lon » en degrés (par exemple 45,5, 6,2) ou un nom de tuile.",
+    "The basemap could not be added.": "Le fond de carte n'a pas pu être ajouté.",
+    "Choose a download folder first.": "Choisissez d'abord un dossier de téléchargement.",
+    "Paste your NASA Earthdata token first (or choose the AWS source).":
+        "Collez d'abord votre jeton NASA Earthdata (ou choisissez la source AWS).",
+    "Cannot use this folder: %s": "Dossier inutilisable : %s",
+    "Downloading %d tile(s) into %s": "Téléchargement de %d tuile(s) dans %s",
+    "Download cancelled.": "Téléchargement annulé.",
+    "Download failed (see the Log tab).": "Échec du téléchargement (voir l'onglet Journal).",
+    "%d tile(s) downloaded.": "%d tuile(s) téléchargée(s).",
+    "%d failed (see the Log tab).": "%d en échec (voir l'onglet Journal).",
+    "Mosaic: %s": "Mosaïque : %s",
+    "TopoShape: download SRTM tiles": "TopoShape : téléchargement de tuiles SRTM",
+    "Tile index and idea: <a href=\"https://dwtkns.com/srtm30m/\">dwtkns.com/srtm30m</a> (Derek "
+    "Watkins). SRTM data: NASA / NGA / USGS.":
+        "Index des tuiles et idée : <a href=\"https://dwtkns.com/srtm30m/\">dwtkns.com/srtm30m</a> (Derek "
+        "Watkins). Données SRTM : NASA / NGA / USGS.",
 }

@@ -31,7 +31,7 @@ class TempCleanTests(unittest.TestCase):
         os.makedirs(self.root)
         self.me = os.getpid()
         # a really running process that is not us
-        self.other = subprocess.Popen([sys.executable, "-I", "-c", "import time; time.sleep(60)"])
+        self.other = subprocess.Popen([sys.executable, "-c", "import time; time.sleep(60)"])
 
     def tearDown(self):
         self.other.kill()

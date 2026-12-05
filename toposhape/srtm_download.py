@@ -74,26 +74,41 @@ def fetch(url, dest, progress=None, cancelled=None, opener=None, timeout=60):
     return written
 
 
-def probe(url, opener=None, timeout=8):
-    """Quick availability test of a source: (True, "") when the server answers, else (False, reason).
-    A HEAD request is tried first, then a one-byte ranged GET for servers that refuse HEAD."""
+def probe(url, opener=None, timeout=4, deadline=6):
+    """Quick availability test of a source, never longer than ``deadline`` seconds.
+
+    Returns (True, "") when the server answers and looks healthy, (False, reason) when it is clearly down (no
+    connection, 404/410, 5xx) and (None, reason) when nothing could be decided in time (slow link, DNS stall): the
+    caller then lets the download try. A single HEAD request is made; any other answer proves the server is alive."""
+    import threading
+
+    result = []
+
+    def work():
+        result.append(_probe_once(url, opener, timeout))
+
+    thread = threading.Thread(target=work, daemon=True)
+    thread.start()
+    thread.join(deadline)
+    return result[0] if result else (None, "no answer within %d s" % deadline)
+
+
+def _probe_once(url, opener, timeout):
     opener = opener or urllib.request.build_opener()
-    reason = ""
-    for method, headers in (("HEAD", {}), ("GET", {"Range": "bytes=0-0"})):
-        request = urllib.request.Request(url, method=method, headers=dict(headers, **{"User-Agent": USER_AGENT}))
-        try:
-            with opener.open(request, timeout=timeout) as response:
-                if 200 <= response.status < 400:
-                    return True, ""
-                reason = "The server answered %d." % response.status
-        except urllib.error.HTTPError as e:
-            e.close()
-            reason = "The server answered %d %s." % (e.code, e.reason)
-            if e.code not in (400, 403, 405, 501):
-                break
-        except (urllib.error.URLError, OSError) as e:
-            return False, "Network error: %s" % getattr(e, "reason", e)
-    return False, reason
+    request = urllib.request.Request(url, method="HEAD", headers={"User-Agent": USER_AGENT})
+    try:
+        with opener.open(request, timeout=timeout):
+            return True, ""
+    except urllib.error.HTTPError as e:
+        e.close()
+        if e.code in (404, 410) or (e.code >= 500 and e.code != 501):
+            return False, "The server answered %d %s." % (e.code, e.reason)
+        return True, ""          # 401/403/405/501...: the server is there, only HEAD or anonymous access is refused
+    except (urllib.error.URLError, OSError) as e:
+        reason = getattr(e, "reason", e)
+        if isinstance(reason, TimeoutError) or "timed out" in str(reason):
+            return None, "no answer within %d s" % timeout
+        return False, "Network error: %s" % reason
 
 
 def check(opener=None):

@@ -5,6 +5,7 @@
 them into a folder chosen by the user."""
 
 import os
+import threading
 import time
 
 import numpy as np
@@ -248,17 +249,22 @@ class DownloadTask(QgsTask):
         self.paths = []
         self.failed = []
         self.cancelled = False
+        self._abandoned = False
+
+    def _stopped(self):
+        return self._abandoned or self.isCanceled()
 
     def _run_gebco(self):
         def on_tile(name, path):
-            self.paths.append(path)
-            self.tile_done.emit(name, True, path)
+            if not self._abandoned:
+                self.paths.append(path)
+                self.tile_done.emit(name, True, path)
 
         try:
             gebco_download.download_tiles(
                 self.names, self.folder, srtm_tiles.parse_tile,
                 progress=lambda done, total: self.setProgress(100.0 * done / total if total else 100.0),
-                cancelled=self.isCanceled, skip_existing=self.skip_existing, on_tile=on_tile)
+                cancelled=self._stopped, skip_existing=self.skip_existing, on_tile=on_tile)
         except gebco_download.Cancelled:
             self.cancelled = True
             return False
@@ -272,11 +278,25 @@ class DownloadTask(QgsTask):
         return True
 
     def run(self):
+        """The network work runs in a helper thread so that Cancel answers at once even while a read is blocked
+        (a slow or stalled server): the task ends immediately and the helper stops by itself at its next check."""
+        result = []
+        worker = threading.Thread(target=lambda: result.append(self._work()), daemon=True)
+        worker.start()
+        while worker.is_alive():
+            worker.join(0.2)
+            if self.isCanceled() and worker.is_alive():
+                self._abandoned = True
+                self.cancelled = True
+                return False
+        return result[0] if result else False
+
+    def _work(self):
         if self.source == "gebco":
             return self._run_gebco()
         total = len(self.names)
         for i, name in enumerate(self.names):
-            if self.isCanceled():
+            if self._stopped():
                 self.cancelled = True
                 return False
 
@@ -285,7 +305,9 @@ class DownloadTask(QgsTask):
                 self.setProgress(100.0 * (i + min(share, 1.0)) / total)
 
             try:
-                path = srtm_download.download_tile(name, self.folder, progress, self.isCanceled, self.skip_existing)
+                path = srtm_download.download_tile(name, self.folder, progress, self._stopped, self.skip_existing)
+                if self._abandoned:
+                    return False
                 self.paths.append(path)
                 self.tile_done.emit(name, True, path)
             except srtm_download.Cancelled:
@@ -338,7 +360,8 @@ class SourceCheckTask(QgsTask):
     def run(self):
         check = gebco_download.check if self.source == "gebco" else srtm_download.check
         try:
-            self.ok, self.reason = check()
+            ok, self.reason = check()
+            self.ok = ok is not False         # None = undecided in time: the download is allowed to try
         except Exception as e:  # noqa: BLE001  (an unexpected error is not proof that the source is down)
             log.warning("Source check failed unexpectedly: %s" % e)
             self.ok, self.reason = True, ""
@@ -401,6 +424,8 @@ class DownloadPage(QWidget):
         """Starts a background check of the chosen source (nothing when a recent answer says it is reachable)."""
         key = self.source
         status = self._status.get(key)
+        if self._task is not None:           # a download is running: it will tell if the source fails
+            return
         if key in self._checking or (not force and status and status[0] and time.time() - status[2] < SOURCE_TTL):
             return
         task = SourceCheckTask(key)
@@ -848,6 +873,8 @@ class DownloadPage(QWidget):
 
     def cancel_download(self):
         if self._task is not None:
+            self.btn_cancel.setEnabled(False)
+            self.lbl_summary.setText(tr("Cancelling…"))
             self._task.cancel()
 
     def _on_tile_done(self, name, ok, text):

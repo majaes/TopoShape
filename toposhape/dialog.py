@@ -11,7 +11,7 @@ import traceback
 
 from qgis.core import Qgis, QgsApplication, QgsIconUtils, QgsProject, QgsRasterLayer
 from qgis.gui import QgsCollapsibleGroupBox, QgsDoubleSpinBox, QgsFileWidget
-from qgis.PyQt.QtCore import Qt, QTimer, pyqtSignal
+from qgis.PyQt.QtCore import QSize, Qt, QTimer, pyqtSignal
 from qgis.PyQt.QtGui import QIcon
 from qgis.PyQt.QtWidgets import (
     QButtonGroup, QCheckBox, QComboBox, QFileDialog, QFormLayout, QHBoxLayout, QLabel, QMessageBox, QProgressBar,
@@ -131,7 +131,7 @@ class ReliefDialog(QWidget):
         self._sliders = []
         self.setWindowTitle(tr("TopoShape - Reveal relief"))
         self.setWindowIcon(QIcon(ICON))
-        self.setMinimumWidth(360)
+        self.setMinimumWidth(270)       # small enough not to stop the user from shrinking the QGIS window
         self.preview = LivePreview(iface, self)
         self._build()
         self.refresh_layers()
@@ -173,6 +173,9 @@ class ReliefDialog(QWidget):
         w = LabeledSlider(*args, **kwargs)
         self._sliders.append(w)
         return w
+
+    def sizeHint(self):
+        return QSize(380, 700)          # comfortable width when the panel is first docked
 
     def retranslate(self):
         """Language change: refresh every registered text."""

@@ -16,8 +16,8 @@ SOURCE_LABEL = "GEBCO_2026 Grid"
 URL = "https://dap.ceda.ac.uk/bodc/gebco/global/gebco_2026/ice_surface_elevation/netcdf/GEBCO_2026.nc"
 CELLS_PER_DEGREE = 240            # 15 arc-seconds
 GRID_WIDTH, GRID_HEIGHT = 360 * CELLS_PER_DEGREE, 180 * CELLS_PER_DEGREE
-ROWS_PER_READ = 8                 # rows fetched per request, between two checks for cancellation
-TIMEOUT = "120"
+ROWS_PER_READ = 2                 # rows fetched per request, between two checks for cancellation
+TIMEOUT = "30"
 
 
 class DownloadError(Exception):
@@ -150,6 +150,8 @@ def _download(wanted, paths, total, progress, cancelled, opener, on_tile):
 
         strip = np.vstack(rows)
         for west, name, path in tiles:
+            if cancelled and cancelled():
+                raise Cancelled()
             c = (west + 180) * CELLS_PER_DEGREE - x0
             _write_tile(path, strip[:, c:c + CELLS_PER_DEGREE], south, west)
             paths.append(path)

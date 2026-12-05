@@ -230,6 +230,7 @@ FR = {
     "Choose a download folder first.": "Choisissez d'abord un dossier de téléchargement.",
     "Cannot use this folder: %s": "Dossier inutilisable : %s",
     "Downloading %d tile(s) into %s": "Téléchargement de %d tuile(s) dans %s",
+    "Cancelling…": "Annulation…",
     "Download cancelled.": "Téléchargement annulé.",
     "Download failed (see the Log tab).": "Échec du téléchargement (voir l'onglet Journal).",
     "%d tile(s) downloaded.": "%d tuile(s) téléchargée(s).",

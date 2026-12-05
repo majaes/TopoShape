@@ -9,6 +9,7 @@ import sys
 import tempfile
 import threading
 import unittest
+import urllib.request
 
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 
@@ -76,6 +77,8 @@ class Handler(http.server.BaseHTTPRequestHandler):
         else:
             self.send_response(404)
             self.end_headers()
+
+    do_HEAD = do_GET
 
     def _send(self, data, ctype):
         self.send_response(200)
@@ -166,14 +169,66 @@ class DownloadTests(unittest.TestCase):
         self.assertEqual(Handler.seen, [])
 
     def test_probe_tells_whether_a_source_answers(self):
-        ok, reason = dl.probe(self.url + "/gz/file")           # this test server refuses HEAD: the ranged GET is used
-        self.assertEqual((ok, reason), (True, ""))
+        self.assertEqual(dl.probe(self.url + "/gz/file"), (True, ""))
+        self.assertEqual(dl.probe(self.url + "/html"), (True, ""))
         ok, reason = dl.probe(self.url + "/missing")
-        self.assertFalse(ok)
+        self.assertIs(ok, False)
         self.assertIn("404", reason)
-        ok, reason = dl.probe("http://127.0.0.1:1/x", timeout=2)
-        self.assertFalse(ok)
+
+    def test_probe_a_server_refusing_head_is_still_alive(self):
+        import io
+        import urllib.error
+
+        class Refuses:
+            def __init__(self, code):
+                self.code = code
+
+            def open(self, request, timeout=None):
+                raise urllib.error.HTTPError(request.full_url, self.code, "x", {}, io.BytesIO())
+
+        for code in (403, 405, 501):
+            self.assertEqual(dl.probe("http://x/y", opener=Refuses(code)), (True, ""), code)
+        for code in (404, 500, 503):
+            self.assertIs(dl.probe("http://x/y", opener=Refuses(code))[0], False, code)
+
+    def test_probe_connection_refused_is_unavailable(self):
+        import socket
+
+        sock = socket.socket()
+        sock.bind(("127.0.0.1", 0))
+        port = sock.getsockname()[1]
+        sock.close()
+        ok, reason = dl.probe("http://127.0.0.1:%d/x" % port, opener=urllib.request.build_opener(
+            urllib.request.ProxyHandler({})))
+        self.assertIs(ok, False)
         self.assertIn("Network error", reason)
+
+    def test_probe_never_waits_longer_than_its_deadline(self):
+        import time
+
+        class Stalled:
+            def open(self, request, timeout=None):
+                time.sleep(3)
+                raise OSError("late")
+
+        started = time.time()
+        ok, reason = dl.probe("http://example.invalid/x", opener=Stalled(), deadline=0.5)
+        self.assertIsNone(ok)
+        self.assertLess(time.time() - started, 2)
+        self.assertIn("no answer", reason)
+
+    def test_probe_slow_server_is_undecided_not_down(self):
+        import socket
+
+        server = socket.socket()
+        server.bind(("127.0.0.1", 0))
+        server.listen(1)               # accepts the connection (backlog) but never answers
+        try:
+            ok, _ = dl.probe("http://127.0.0.1:%d/x" % server.getsockname()[1], timeout=1, deadline=4,
+                             opener=urllib.request.build_opener(urllib.request.ProxyHandler({})))
+        finally:
+            server.close()
+        self.assertIsNone(ok)
 
     def test_url(self):
         self.assertEqual(dl.tile_url("S01W001"),

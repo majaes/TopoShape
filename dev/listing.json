@@ -166,6 +166,10 @@
     ]
   },
   "releases": {
+    "0.9.6": {
+      "en": "GEBCO download: steps shown in the log, faster fallback when the mirror does not answer.",
+      "fr": "Téléchargement GEBCO : étapes affichées dans le journal, repli plus rapide quand le miroir ne répond pas."
+    },
     "0.9.5": {
       "en": "GEBCO read from a public mirror (CEDA as fallback); the map view is kept when the basemap is toggled.",
       "fr": "GEBCO lu depuis un miroir public (CEDA en secours) ; la vue de la carte est conservée à l'ajout du fond de carte."

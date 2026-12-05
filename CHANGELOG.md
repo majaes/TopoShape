@@ -5,6 +5,11 @@ All notable changes to TopoShape are documented here. The format follows
 
 ## [Unreleased]
 
+## [0.9.6] - 2026-12-06
+
+### Changed
+- GEBCO download: the log shows each step (opening the mirror, falling back to the CEDA server and why), and opening the mirror gives up after 12 s per attempt instead of waiting minutes, so the fallback starts sooner.
+
 ## [0.9.5] - 2026-12-06
 
 ### Changed

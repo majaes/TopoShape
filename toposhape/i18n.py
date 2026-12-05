@@ -206,7 +206,10 @@ FR = {
     "Add a basemap": "Ajouter un fond de carte",
     "Click to add an OpenStreetMap layer under your layers; click again to remove it":
         "Cliquez pour ajouter une couche OpenStreetMap sous vos couches ; cliquez à nouveau pour la retirer",
-    "Go to “lat, lon” or a tile name (N45E006)…": "Aller à « lat, lon » ou à une tuile (N45E006)…",
+    "“lat, lon” or tile (N45E006)": "« lat, lon » ou tuile (N45E006)",
+    "Go": "Aller",
+    "Centre the map on these coordinates or this tile (same as Enter)":
+        "Centre la carte sur ces coordonnées ou cette tuile (comme Entrée)",
     "Remove": "Retirer",
     "Clear": "Vider",
     "Source: AWS Terrain Tiles (SRTM 1″, about 30 m). No account needed.":

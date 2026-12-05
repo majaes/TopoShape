@@ -6,7 +6,7 @@ All notable changes to TopoShape are documented here. The format follows
 ## [Unreleased]
 
 ### Added
-- **Download tab** (after Settings): shows the 1° SRTM tile grid on the QGIS map canvas, click or drag to select tiles, download them into a folder chosen by the user (NASA SRTM 1″ with an Earthdata token, or AWS Terrain Tiles without an account), optional virtual mosaic (.vrt) and automatic loading into the project. The Earthdata token is kept in memory and only sent to Earthdata hosts. The list of existing tiles comes from https://dwtkns.com/srtm30m/ and is bundled.
+- **Download tab** (after Settings): a button shows the 1° SRTM tile grid on the QGIS map canvas (click again to hide it), click or drag to select tiles, download them into a folder chosen by the user from the public AWS Terrain Tiles (SRTM 1″, no account), optional OpenStreetMap basemap button (click again to remove it), virtual mosaic (.vrt) and automatic loading into the project. The list of existing tiles comes from https://dwtkns.com/srtm30m/ and is bundled.
 
 ### Added
 - The ZIP embeds `toposhape/anbmng_listing.json` (generated from `metadata.txt` and `dev/listing.json`): description, features, FAQ, data safety and a brief release note in French and English, which anbmng.com reads at upload to fill the project page. The build stops when something is missing; the ZIP now also contains the `LICENSE`.

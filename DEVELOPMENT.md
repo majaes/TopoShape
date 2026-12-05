@@ -44,8 +44,7 @@ docs/images/          README screenshots
 
 ## Download tab
 
-`srtm_tiles.py` (names, bundled index `data/srtm_tiles.txt`), `srtm_download.py` (engine, no Qt, tested against local HTTP
-servers in `tests/test_download.py`) and `download_tab.py` (tab, canvas grid item, picker tool, `QgsTask`). Redirects are followed by hand so the Earthdata token never leaves Earthdata hosts. The NASA path needs a real token to be tested end to end; the AWS path needs none.
+`srtm_tiles.py` (names, bundled index `data/srtm_tiles.txt`), `srtm_download.py` (engine, no Qt, tested against a local HTTP server in `tests/test_download.py`) and `download_tab.py` (tab, canvas grid item, picker tool, `QgsTask`). Only the public AWS Terrain Tiles are used: no account, no token, nothing to store.
 
 ## Tests
 

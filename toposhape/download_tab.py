@@ -12,22 +12,19 @@ from qgis.core import (
     QgsRectangle, QgsSettings, QgsTask,
 )
 from qgis.gui import QgsFileWidget, QgsMapCanvasItem, QgsMapTool, QgsRubberBand
-from qgis.PyQt.QtCore import QPointF, QRectF, Qt, QUrl, pyqtSignal
-from qgis.PyQt.QtGui import QColor, QDesktopServices, QPen, QPolygonF
+from qgis.PyQt.QtCore import QPointF, QRectF, Qt, pyqtSignal
+from qgis.PyQt.QtGui import QColor, QPen, QPolygonF
 from qgis.PyQt.QtWidgets import (
-    QCheckBox, QComboBox, QHBoxLayout, QLabel, QLineEdit, QListWidget, QProgressBar, QPushButton, QVBoxLayout, QWidget,
+    QCheckBox, QFrame, QGroupBox, QHBoxLayout, QLabel, QLineEdit, QListWidget, QProgressBar, QPushButton, QScrollArea,
+    QVBoxLayout, QWidget,
 )
 
 from . import log, srtm_download, srtm_tiles
 from .i18n import tr
 
 WGS84 = "EPSG:4326"
-MEBIBYTE = 1024 * 1024
 TILE_ESTIMATE_MB = 20          # a zipped / gzipped 1° tile weighs roughly 10-25 MB
-TOKEN_URL = "https://urs.earthdata.nasa.gov/profile"
-ACCOUNT_URL = "https://urs.earthdata.nasa.gov/users/new"
 SETTINGS_FOLDER = "TopoShape/downloadFolder"
-SETTINGS_SOURCE = "TopoShape/downloadSource"
 MAX_SLOW_TILES = 1500          # grids in a CRS other than EPSG:4326 / 3857 are drawn tile by tile
 _tasks = []                    # keeps the running download tasks alive
 
@@ -228,10 +225,9 @@ class DownloadTask(QgsTask):
 
     tile_done = pyqtSignal(str, bool, str)     # tile name, success, message (emitted from the worker thread)
 
-    def __init__(self, source, names, folder, token, skip_existing):
+    def __init__(self, names, folder, skip_existing):
         super().__init__(tr("TopoShape: download SRTM tiles"), _can_cancel())
-        self.source, self.names, self.folder = source, names, folder
-        self.token, self.skip_existing = token, skip_existing
+        self.names, self.folder, self.skip_existing = names, folder, skip_existing
         self.paths = []
         self.failed = []
         self.cancelled = False
@@ -248,8 +244,7 @@ class DownloadTask(QgsTask):
                 self.setProgress(100.0 * (i + min(share, 1.0)) / total)
 
             try:
-                path = srtm_download.download_tile(self.source, name, self.folder, self.token, progress,
-                                                   self.isCanceled, self.skip_existing)
+                path = srtm_download.download_tile(name, self.folder, progress, self.isCanceled, self.skip_existing)
                 self.paths.append(path)
                 self.tile_done.emit(name, True, path)
             except srtm_download.Cancelled:
@@ -266,7 +261,7 @@ class DownloadTask(QgsTask):
 
 
 class DownloadPage(QWidget):
-    """The “Download” tab."""
+    """The “Download” tab: scrollable content (tiles, destination) and a fixed bar with the progress and buttons."""
 
     changed = pyqtSignal()
 
@@ -276,13 +271,13 @@ class DownloadPage(QWidget):
         self._log = log_callback
         self.selected = []
         self._tr_items = []
-        self._token = ""
         self._grid = None
         self._tool = None
         self._previous_tool = None
-        self._active = False
+        self._basemap_id = None
         self._task = None
         self._build()
+        QgsProject.instance().layersRemoved.connect(self._layers_removed)
         self.retranslate()
 
     # ------------------------------------------------------------------ i18n
@@ -293,99 +288,95 @@ class DownloadPage(QWidget):
     def retranslate(self):
         for setter, text in self._tr_items:
             setter(tr(text))
-        self.cmb_source.blockSignals(True)
-        for i, key in enumerate(srtm_download.SOURCES):
-            self.cmb_source.setItemText(i, tr(srtm_download.SOURCES[key]["label"]))
-        self.cmb_source.blockSignals(False)
         self._update_summary()
 
     # ------------------------------------------------------------------ UI
+    def _group(self, title):
+        box = QGroupBox()
+        self._t(box.setTitle, title)
+        lay = QVBoxLayout(box)
+        lay.setContentsMargins(12, 14, 12, 12)
+        lay.setSpacing(10)
+        return box, lay
+
+    @staticmethod
+    def _tall(button, height=34):
+        button.setMinimumHeight(height)
+        return button
+
     def _build(self):
-        v = QVBoxLayout(self)
+        root = QVBoxLayout(self)
+        root.setContentsMargins(0, 0, 0, 0)
+        root.setSpacing(8)
+
+        scroll = QScrollArea()
+        scroll.setWidgetResizable(True)
+        scroll.setFrameShape(QFrame.Shape.NoFrame)
+        scroll.setHorizontalScrollBarPolicy(Qt.ScrollBarPolicy.ScrollBarAlwaysOff)
+        content = QWidget()
+        scroll.setWidget(content)
+        v = QVBoxLayout(content)
+        v.setContentsMargins(6, 6, 6, 6)
+        v.setSpacing(12)
+        root.addWidget(scroll, 1)
+
+        # ---- tiles
+        box, lay = self._group("Tiles")
         self.lbl_help = QLabel()
         self.lbl_help.setWordWrap(True)
+        self.lbl_help.setEnabled(False)
         self._t(self.lbl_help.setText,
-                "Click a tile on the map to select it, drag a rectangle to select every tile inside it "
-                "(Ctrl+drag unselects). Pan with the middle button or the wheel; turn the picker off to use "
-                "the other map tools.")
-        v.addWidget(self.lbl_help)
-
-        self.btn_pick = QPushButton()
+                "Show the tile grid, then click a tile to select it or drag a rectangle to select every tile "
+                "inside (Ctrl+drag unselects). Pan with the middle button.")
+        lay.addWidget(self.lbl_help)
+        self.btn_pick = self._tall(QPushButton())
         self.btn_pick.setCheckable(True)
         self._t(self.btn_pick.setText, "Pick tiles on the map")
+        self._t(self.btn_pick.setToolTip, "Click to show the tile grid and pick tiles; click again to hide it")
         self.btn_pick.toggled.connect(self._pick_toggled)
-        v.addWidget(self.btn_pick)
-
-        row = QHBoxLayout()
+        lay.addWidget(self.btn_pick)
+        self.btn_osm = self._tall(QPushButton())
+        self.btn_osm.setCheckable(True)
+        self._t(self.btn_osm.setText, "Add a basemap")
+        self._t(self.btn_osm.setToolTip,
+                "Click to add an OpenStreetMap layer under your layers; click again to remove it")
+        self.btn_osm.toggled.connect(self._basemap_toggled)
+        lay.addWidget(self.btn_osm)
         self.ed_place = QLineEdit()
+        self.ed_place.setMinimumHeight(30)
         self._t(self.ed_place.setPlaceholderText, "Go to “lat, lon” or a tile name (N45E006)…")
         self.ed_place.returnPressed.connect(self.go_to_place)
-        self.btn_osm = QPushButton()
-        self._t(self.btn_osm.setText, "Add a basemap")
-        self._t(self.btn_osm.setToolTip, "Adds an OpenStreetMap XYZ layer under the other layers, to find your way")
-        self.btn_osm.clicked.connect(self.add_basemap)
-        row.addWidget(self.ed_place, 1)
-        row.addWidget(self.btn_osm)
-        v.addLayout(row)
-
+        lay.addWidget(self.ed_place)
         self.lbl_selection = QLabel()
-        v.addWidget(self.lbl_selection)
+        lay.addWidget(self.lbl_selection)
         self.lst = QListWidget()
         self.lst.setSelectionMode(QListWidget.SelectionMode.ExtendedSelection)
-        self.lst.setMinimumHeight(90)
-        v.addWidget(self.lst, 1)
+        self.lst.setMinimumHeight(120)
+        lay.addWidget(self.lst)
         row = QHBoxLayout()
-        self.btn_remove = QPushButton()
+        row.setSpacing(10)
+        self.btn_remove = self._tall(QPushButton(), 30)
         self._t(self.btn_remove.setText, "Remove")
         self.btn_remove.clicked.connect(self.remove_selected_items)
-        self.btn_clear = QPushButton()
+        self.btn_clear = self._tall(QPushButton(), 30)
         self._t(self.btn_clear.setText, "Clear")
         self.btn_clear.clicked.connect(self.clear_selection)
-        row.addWidget(self.btn_remove)
-        row.addWidget(self.btn_clear)
-        row.addStretch(1)
-        v.addLayout(row)
+        row.addWidget(self.btn_remove, 1)
+        row.addWidget(self.btn_clear, 1)
+        lay.addLayout(row)
+        v.addWidget(box)
 
-        lbl = QLabel()
-        self._t(lbl.setText, "Data source")
-        v.addWidget(lbl)
-        self.cmb_source = QComboBox()
-        for key in srtm_download.SOURCES:
-            self.cmb_source.addItem(srtm_download.SOURCES[key]["label"], key)
-        saved = QgsSettings().value(SETTINGS_SOURCE, "nasa")
-        self.cmb_source.setCurrentIndex(max(0, self.cmb_source.findData(saved)))
-        self.cmb_source.currentIndexChanged.connect(self._source_changed)
-        v.addWidget(self.cmb_source)
-
-        self.box_token = QWidget()
-        tv = QVBoxLayout(self.box_token)
-        tv.setContentsMargins(0, 0, 0, 0)
-        self.lbl_token = QLabel()
-        self._t(self.lbl_token.setText, "NASA Earthdata token")
-        tv.addWidget(self.lbl_token)
-        self.ed_token = QLineEdit()
-        self.ed_token.setEchoMode(QLineEdit.EchoMode.Password)
-        self._t(self.ed_token.setPlaceholderText, "Paste your Earthdata token (kept in memory only)")
-        self.ed_token.textChanged.connect(self._token_changed)
-        tv.addWidget(self.ed_token)
-        links = QHBoxLayout()
-        self.btn_account = QPushButton()
-        self._t(self.btn_account.setText, "Create a free account")
-        self.btn_account.clicked.connect(lambda: QDesktopServices.openUrl(QUrl(ACCOUNT_URL)))
-        self.btn_get_token = QPushButton()
-        self._t(self.btn_get_token.setText, "Generate a token")
-        self._t(self.btn_get_token.setToolTip, "Opens your Earthdata profile: use “Generate Token” there")
-        self.btn_get_token.clicked.connect(lambda: QDesktopServices.openUrl(QUrl(TOKEN_URL)))
-        links.addWidget(self.btn_account)
-        links.addWidget(self.btn_get_token)
-        links.addStretch(1)
-        tv.addLayout(links)
-        v.addWidget(self.box_token)
-
+        # ---- destination
+        box, lay = self._group("Download")
+        self.lbl_source = QLabel()
+        self.lbl_source.setWordWrap(True)
+        self._t(self.lbl_source.setText, "Source: AWS Terrain Tiles (SRTM 1″, about 30 m). No account needed.")
+        lay.addWidget(self.lbl_source)
         lbl = QLabel()
         self._t(lbl.setText, "Download folder")
-        v.addWidget(lbl)
+        lay.addWidget(lbl)
         self.folder = QgsFileWidget()
+        self.folder.setMinimumHeight(30)
         try:
             self.folder.setStorageMode(QgsFileWidget.StorageMode.GetDirectory)
         except AttributeError:
@@ -393,47 +384,53 @@ class DownloadPage(QWidget):
         self._t(self.folder.setDialogTitle, "Choose the download folder")
         self.folder.setFilePath(QgsSettings().value(SETTINGS_FOLDER, "") or "")
         self.folder.fileChanged.connect(lambda p: QgsSettings().setValue(SETTINGS_FOLDER, p))
-        self.folder.fileChanged.connect(lambda _p: self._update_summary())
-        v.addWidget(self.folder)
-
+        lay.addWidget(self.folder)
         self.chk_skip = QCheckBox()
         self._t(self.chk_skip.setText, "Skip tiles already in the folder")
         self.chk_skip.setChecked(True)
-        v.addWidget(self.chk_skip)
         self.chk_add = QCheckBox()
         self._t(self.chk_add.setText, "Add the tiles to the project when done")
         self.chk_add.setChecked(True)
-        v.addWidget(self.chk_add)
         self.chk_vrt = QCheckBox()
         self._t(self.chk_vrt.setText, "Combine several tiles into one virtual mosaic (.vrt)")
         self.chk_vrt.setChecked(True)
-        v.addWidget(self.chk_vrt)
-
-        self.lbl_summary = QLabel()
-        self.lbl_summary.setWordWrap(True)
-        v.addWidget(self.lbl_summary)
-        self.bar = QProgressBar()
-        self.bar.setRange(0, 100)
-        v.addWidget(self.bar)
-        row = QHBoxLayout()
-        self.btn_download = QPushButton()
-        self._t(self.btn_download.setText, "Download")
-        self.btn_download.clicked.connect(self.start_download)
-        self.btn_cancel = QPushButton()
-        self._t(self.btn_cancel.setText, "Cancel")
-        self.btn_cancel.setEnabled(False)
-        self.btn_cancel.clicked.connect(self.cancel_download)
-        row.addWidget(self.btn_download)
-        row.addWidget(self.btn_cancel)
-        v.addLayout(row)
+        for chk in (self.chk_skip, self.chk_add, self.chk_vrt):
+            lay.addWidget(chk)
+        v.addWidget(box)
         self.lbl_credit = QLabel()
         self.lbl_credit.setWordWrap(True)
         self.lbl_credit.setOpenExternalLinks(True)
+        self.lbl_credit.setEnabled(False)
         self._t(self.lbl_credit.setText,
                 "Tile index and idea: <a href=\"https://dwtkns.com/srtm30m/\">dwtkns.com/srtm30m</a> (Derek "
-                "Watkins). SRTM data: NASA / NGA / USGS.")
+                "Watkins). Elevation data: NASA / NGA / USGS, via AWS Open Data.")
         v.addWidget(self.lbl_credit)
-        self._source_changed()
+        v.addStretch(1)
+
+        # ---- fixed bar: summary, progress, buttons
+        bottom = QVBoxLayout()
+        bottom.setContentsMargins(6, 0, 6, 6)
+        bottom.setSpacing(8)
+        self.lbl_summary = QLabel()
+        self.lbl_summary.setWordWrap(True)
+        bottom.addWidget(self.lbl_summary)
+        self.bar = QProgressBar()
+        self.bar.setRange(0, 100)
+        self.bar.setValue(0)
+        bottom.addWidget(self.bar)
+        row = QHBoxLayout()
+        row.setSpacing(10)
+        self.btn_download = self._tall(QPushButton())
+        self._t(self.btn_download.setText, "Download")
+        self.btn_download.clicked.connect(self.start_download)
+        self.btn_cancel = self._tall(QPushButton())
+        self._t(self.btn_cancel.setText, "Cancel")
+        self.btn_cancel.setEnabled(False)
+        self.btn_cancel.clicked.connect(self.cancel_download)
+        row.addWidget(self.btn_download, 2)
+        row.addWidget(self.btn_cancel, 1)
+        bottom.addLayout(row)
+        root.addLayout(bottom)
 
     # ------------------------------------------------------------------ canvas
     @property
@@ -441,47 +438,80 @@ class DownloadPage(QWidget):
         return self.iface.mapCanvas()
 
     def set_active(self, active):
-        """True while the tab is visible: shows the grid and arms the picker (the previous tool is restored)."""
-        if active == self._active:
-            return
-        self._active = active
-        if active:
+        """False when the tab is hidden or the panel closed: the grid and the picker are switched off."""
+        if not active:
+            self.btn_pick.setChecked(False)
+
+    def _pick_toggled(self, on):
+        if on:
             if self._grid is None:
                 self._grid = TileGridItem(self.canvas, self)
                 self.canvas.extentsChanged.connect(self._grid.update)
                 self.canvas.destinationCrsChanged.connect(self._grid.update)
-            self._grid.show()
-            self._previous_tool = self.canvas.mapTool()
-            self.btn_pick.setChecked(True)
-        else:
-            self.btn_pick.setChecked(False)
-            if self._grid is not None:
-                self._grid.hide()
-        self.canvas.refresh()
-
-    def _pick_toggled(self, on):
-        if on:
             if self._tool is None:
                 self._tool = TilePickTool(self.canvas, self)
                 self._tool.deactivated.connect(self._tool_lost)
+            self._grid.show()
+            self._grid.update()
+            if self.canvas.mapTool() is not self._tool:
+                self._previous_tool = self.canvas.mapTool()
             self.canvas.setMapTool(self._tool)
-        elif self.canvas.mapTool() is self._tool and self._tool is not None:
-            self.canvas.unsetMapTool(self._tool)
-            if self._previous_tool is not None:
-                try:
-                    self.canvas.setMapTool(self._previous_tool)
-                except RuntimeError:
-                    pass       # the previous tool was deleted
+        else:
+            if self._grid is not None:
+                self._grid.hide()
+            if self._tool is not None and self.canvas.mapTool() is self._tool:
+                self.canvas.unsetMapTool(self._tool)
+                if self._previous_tool is not None:
+                    try:
+                        self.canvas.setMapTool(self._previous_tool)
+                    except RuntimeError:
+                        pass       # the previous tool was deleted
+            self._previous_tool = None
 
     def _tool_lost(self):
-        """Another map tool was chosen in QGIS: the button follows."""
+        """Another map tool was chosen in QGIS: the grid disappears and the button follows."""
         if self.btn_pick.isChecked() and self.canvas.mapTool() is not self._tool:
             self.btn_pick.blockSignals(True)
             self.btn_pick.setChecked(False)
             self.btn_pick.blockSignals(False)
+            if self._grid is not None:
+                self._grid.hide()
+            self._previous_tool = None
+
+    def _basemap_toggled(self, on):
+        project = QgsProject.instance()
+        if on:
+            uri = "type=xyz&url=https://tile.openstreetmap.org/%7Bz%7D/%7Bx%7D/%7By%7D.png&zmax=19&zmin=0"
+            layer = QgsRasterLayer(uri, "OpenStreetMap", "wms")
+            if not layer.isValid():
+                self.btn_osm.blockSignals(True)
+                self.btn_osm.setChecked(False)
+                self.btn_osm.blockSignals(False)
+                self.iface.messageBar().pushMessage("TopoShape", tr("The basemap could not be added."),
+                                                    level=_level("Warning"), duration=4)
+                return
+            project.addMapLayer(layer, False)
+            project.layerTreeRoot().insertLayer(-1, layer)
+            self._basemap_id = layer.id()
+        elif self._basemap_id:
+            if project.mapLayer(self._basemap_id) is not None:
+                project.removeMapLayer(self._basemap_id)
+            self._basemap_id = None
+
+    def _layers_removed(self, ids):
+        """The basemap was removed from the Layers panel: the button follows."""
+        if self._basemap_id and self._basemap_id in ids:
+            self._basemap_id = None
+            self.btn_osm.blockSignals(True)
+            self.btn_osm.setChecked(False)
+            self.btn_osm.blockSignals(False)
 
     def shutdown(self):
         """Plugin unloaded: removes the grid and the tool from the canvas."""
+        try:
+            QgsProject.instance().layersRemoved.disconnect(self._layers_removed)
+        except (TypeError, RuntimeError):
+            pass
         self.btn_pick.setChecked(False)
         if self._grid is not None:
             try:
@@ -541,26 +571,16 @@ class DownloadPage(QWidget):
         self.canvas.setExtent(box)
         self.canvas.refresh()
 
-    def add_basemap(self):
-        uri = "type=xyz&url=https://tile.openstreetmap.org/%7Bz%7D/%7Bx%7D/%7By%7D.png&zmax=19&zmin=0"
-        layer = QgsRasterLayer(uri, "OpenStreetMap", "wms")
-        if not layer.isValid():
-            self.iface.messageBar().pushMessage("TopoShape", tr("The basemap could not be added."),
-                                                level=_level("Warning"), duration=4)
-            return
-        project = QgsProject.instance()
-        project.addMapLayer(layer, False)
-        project.layerTreeRoot().insertLayer(-1, layer)
-
     # ------------------------------------------------------------------ selection list
     def _selection_changed(self):
         self.selected = sorted(set(self.selected))
         self.lst.clear()
         self.lst.addItems(self.selected)
+        if self._task is None:
+            self.bar.setValue(0)
         self._update_summary()
         if self._grid is not None:
             self._grid.update()
-        self.canvas.refresh()
         self.changed.emit()
 
     def remove_selected_items(self):
@@ -576,42 +596,25 @@ class DownloadPage(QWidget):
     def _update_summary(self):
         n = len(self.selected)
         self.lbl_selection.setText(tr("Selected tiles: %d") % n)
-        self.lbl_summary.setText(tr("About %d MB to download (%d tiles).") % (n * TILE_ESTIMATE_MB, n) if n
+        self.lbl_summary.setText(tr("About %d MB to download (%d tile(s)).") % (n * TILE_ESTIMATE_MB, n) if n
                                  else tr("Select at least one tile on the map."))
         self.btn_download.setEnabled(n > 0 and self._task is None)
-
-    # ------------------------------------------------------------------ source / token
-    def source(self):
-        return self.cmb_source.currentData()
-
-    def _source_changed(self, *_):
-        key = self.source()
-        QgsSettings().setValue(SETTINGS_SOURCE, key)
-        self.box_token.setVisible(bool(srtm_download.SOURCES[key]["needs_token"]))
-
-    def _token_changed(self, text):
-        self._token = text.strip()
 
     # ------------------------------------------------------------------ download
     def start_download(self):
         bar = self.iface.messageBar()
         folder = self.folder.filePath().strip()
-        key = self.source()
         if not self.selected or self._task is not None:
             return
         if not folder:
             bar.pushMessage("TopoShape", tr("Choose a download folder first."), level=_level("Warning"), duration=5)
-            return
-        if srtm_download.SOURCES[key]["needs_token"] and not self._token:
-            bar.pushMessage("TopoShape", tr("Paste your NASA Earthdata token first (or choose the AWS source)."),
-                            level=_level("Warning"), duration=6)
             return
         try:
             os.makedirs(folder, exist_ok=True)
         except OSError as e:
             bar.pushMessage("TopoShape", tr("Cannot use this folder: %s") % e, level=_level("Critical"), duration=0)
             return
-        task = DownloadTask(key, list(self.selected), folder, self._token, self.chk_skip.isChecked())
+        task = DownloadTask(list(self.selected), folder, self.chk_skip.isChecked())
         task.tile_done.connect(self._on_tile_done)
         task.progressChanged.connect(lambda p: self.bar.setValue(int(p)))
         task.taskCompleted.connect(lambda: self._finished(task))
@@ -671,7 +674,7 @@ class DownloadPage(QWidget):
 
         names = sorted(os.path.splitext(os.path.basename(p))[0] for p in paths)
         vrt = os.path.join(folder, "srtm_%s_to_%s_%dtiles.vrt" % (names[0], names[-1], len(names)))
-        ds = gdal.BuildVRT(vrt, [p for p in paths])
+        ds = gdal.BuildVRT(vrt, list(paths))
         if ds is None:
             log.warning("Could not build the mosaic %s" % vrt)
             return None

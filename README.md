@@ -54,10 +54,9 @@ The **elevation legend** can be used in print layouts or exported as an image:
   Give a path under *Revealed relief* to keep the result.
 - **Large rasters**: tile-by-tile processing in a background task (cancellable); DEMs in degrees (WGS84) are handled
   automatically.
-- **Download tab**: pick SRTM 1° tiles on the QGIS map (a yellow grid like [dwtkns.com/srtm30m](https://dwtkns.com/srtm30m/)),
-  click or drag to select, and download them into a folder you choose. Two sources: NASA SRTM 1″ (free Earthdata account,
-  paste a token; it stays in memory and is only sent to NASA Earthdata hosts) or AWS Terrain Tiles (no account). Optional
-  virtual mosaic and automatic loading into the project.
+- **Download tab**: show a yellow 1° tile grid on the QGIS map (like [dwtkns.com/srtm30m](https://dwtkns.com/srtm30m/)),
+  click or drag to select tiles and download them into a folder you choose, from the public AWS Terrain Tiles (SRTM 1″,
+  no account). Optional OpenStreetMap basemap, virtual mosaic and automatic loading into the project.
 - **Bilingual interface** (English by default, French) with a toggle in the panel; the choice is remembered.
 - **Automatic cleanup** of the temporary folder (on QGIS exit, on plugin deactivation/removal, and at startup for
   leftovers of older sessions).

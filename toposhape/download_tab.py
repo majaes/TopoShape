@@ -242,6 +242,7 @@ class DownloadTask(QgsTask):
     """Downloads the selected tiles one after the other, in the background."""
 
     tile_done = pyqtSignal(str, bool, str)     # tile name, success, message (emitted from the worker thread)
+    notice = pyqtSignal(str)                   # progress message for the log (worker thread)
 
     def __init__(self, names, folder, skip_existing, source="srtm"):
         super().__init__(tr("TopoShape: download elevation tiles"), _can_cancel())
@@ -254,6 +255,12 @@ class DownloadTask(QgsTask):
     def _stopped(self):
         return self._abandoned or self.isCanceled()
 
+    def _notice(self, kind, detail=""):
+        if kind == "mirror":
+            self.notice.emit(tr("Opening the GEBCO mirror…"))
+        else:
+            self.notice.emit(tr("The GEBCO mirror is unreachable (%s). Trying the CEDA server…") % detail)
+
     def _run_gebco(self):
         def on_tile(name, path):
             if not self._abandoned:
@@ -264,7 +271,7 @@ class DownloadTask(QgsTask):
             gebco_download.download_tiles(
                 self.names, self.folder, srtm_tiles.parse_tile,
                 progress=lambda done, total: self.setProgress(100.0 * done / total if total else 100.0),
-                cancelled=self._stopped, skip_existing=self.skip_existing, on_tile=on_tile)
+                cancelled=self._stopped, skip_existing=self.skip_existing, on_tile=on_tile, notice=self._notice)
         except gebco_download.Cancelled:
             self.cancelled = True
             return False
@@ -887,6 +894,7 @@ class DownloadPage(QWidget):
             return
         task = DownloadTask(list(self.selected), folder, self.chk_skip.isChecked(), self.source)
         task.tile_done.connect(self._on_tile_done)
+        task.notice.connect(self._log)
         task.progressChanged.connect(lambda p: self.bar.setValue(int(p)))
         task.taskCompleted.connect(lambda: self._finished(task))
         task.taskTerminated.connect(lambda: self._finished(task))

@@ -23,6 +23,7 @@ GRID_WIDTH, GRID_HEIGHT = 360 * CELLS_PER_DEGREE, 180 * CELLS_PER_DEGREE
 ROWS_PER_READ = 2                 # rows fetched per request, between two checks for cancellation
 MIRROR_URL = "https://data.source.coop/ausantarctic/gebco/GEBCO_2026.tif"      # north-up cloud-optimized GeoTIFF
 TIMEOUT = "30"
+OPEN_TIMEOUT = "12"
 
 
 class DownloadError(Exception):
@@ -53,24 +54,30 @@ def open_mirror(url=None):
     from osgeo import gdal
 
     try:
-        gdal.SetThreadLocalConfigOption("GDAL_HTTP_TIMEOUT", TIMEOUT)
-        gdal.SetThreadLocalConfigOption("GDAL_HTTP_MAX_RETRY", "3")
+        gdal.SetThreadLocalConfigOption("GDAL_HTTP_TIMEOUT", OPEN_TIMEOUT)      # fail fast: CEDA is the fallback
+        gdal.SetThreadLocalConfigOption("GDAL_HTTP_MAX_RETRY", "1")
         ds = gdal.OpenEx("/vsicurl/" + (url or MIRROR_URL), gdal.OF_RASTER, allowed_drivers=["GTiff"])
     except RuntimeError as e:
         raise DownloadError("Cannot reach the GEBCO server: %s" % e)
     if ds is None or ds.RasterCount < 1 or (ds.RasterXSize, ds.RasterYSize) != (GRID_WIDTH, GRID_HEIGHT):
         raise DownloadError("Cannot reach the GEBCO server.")
+    gdal.SetThreadLocalConfigOption("GDAL_HTTP_TIMEOUT", TIMEOUT)
+    gdal.SetThreadLocalConfigOption("GDAL_HTTP_MAX_RETRY", "3")
     band = ds.GetRasterBand(1)
     band._dataset = ds
     band.north_up = True
     return band
 
 
-def open_any():
-    """The mirror, or the CEDA file when the mirror cannot be opened."""
+def open_any(notice=None):
+    """The mirror, or the CEDA file when the mirror cannot be opened. ``notice(kind, detail)`` reports the steps."""
+    if notice:
+        notice("mirror", "")
     try:
         return open_mirror()
-    except DownloadError:
+    except DownloadError as e:
+        if notice:
+            notice("ceda", str(e))
         return open_band()
 
 
@@ -134,7 +141,7 @@ def _write_tile(path, data, south, west, north_up=False):
 
 
 def download_tiles(names, folder, parse_tile, progress=None, cancelled=None, skip_existing=True, opener=None,
-                   on_tile=None):
+                   on_tile=None, notice=None):
     """Cuts the 1° tiles ``names`` out of the GEBCO grid into ``folder`` (one GeoTIFF per tile).
 
     ``parse_tile`` maps a tile name to its (south, west) corner; ``progress(done, total)`` counts rows;
@@ -157,7 +164,7 @@ def download_tiles(names, folder, parse_tile, progress=None, cancelled=None, ski
     if not wanted:
         return paths
     try:
-        return _download(wanted, paths, total, progress, cancelled, opener, on_tile)
+        return _download(wanted, paths, total, progress, cancelled, opener, on_tile, notice)
     finally:
         from osgeo import gdal
 
@@ -165,9 +172,9 @@ def download_tiles(names, folder, parse_tile, progress=None, cancelled=None, ski
             gdal.SetThreadLocalConfigOption(key, None)
 
 
-def _download(wanted, paths, total, progress, cancelled, opener, on_tile):
+def _download(wanted, paths, total, progress, cancelled, opener, on_tile, notice=None):
     done = 0
-    band = (opener or open_any)()
+    band = opener() if opener else open_any(notice)
     north_up = bool(getattr(band, "north_up", False))
     for south in sorted(wanted):
         tiles = sorted(wanted[south])

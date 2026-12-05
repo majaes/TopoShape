@@ -231,6 +231,9 @@ FR = {
     "Cannot use this folder: %s": "Dossier inutilisable : %s",
     "Downloading %d tile(s) into %s": "Téléchargement de %d tuile(s) dans %s",
     "Cancelling…": "Annulation…",
+    "Opening the GEBCO mirror…": "Ouverture du miroir GEBCO…",
+    "The GEBCO mirror is unreachable (%s). Trying the CEDA server…":
+        "Le miroir GEBCO est inaccessible (%s). Essai du serveur CEDA…",
     "Download cancelled.": "Téléchargement annulé.",
     "Download failed (see the Log tab).": "Échec du téléchargement (voir l'onglet Journal).",
     "%d tile(s) downloaded.": "%d tuile(s) téléchargée(s).",

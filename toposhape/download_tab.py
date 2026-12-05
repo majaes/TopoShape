@@ -167,7 +167,7 @@ class TileGridItem(QgsMapCanvasItem):
                     for lon, lat in ((b, a), (b + 1, a), (b + 1, a + 1), (b, a + 1)):
                         p = to_pixel.transform(to_map.transform(QgsPointXY(float(lon), float(lat))))
                         poly.append(QPointF(p.x(), p.y()))
-                except Exception:  # noqa: BLE001  (a corner outside the projection's domain)
+                except Exception:  # noqa: BLE001  # nosec B112  (a corner outside the projection's domain)
                     continue
                 painter.setBrush(QColor(255, 120, 0, 150) if (int(a), int(b)) in selected else base)
                 painter.drawPolygon(poly)
@@ -301,6 +301,32 @@ class DownloadTask(QgsTask):
         return True
 
 
+class WrapCheck(QWidget):
+    """A check box whose text wraps (a plain QCheckBox never wraps and widens the whole panel in French)."""
+
+    def __init__(self):
+        super().__init__()
+        lay = QHBoxLayout(self)
+        lay.setContentsMargins(0, 0, 0, 0)
+        lay.setSpacing(6)
+        self._box = QCheckBox()
+        self._label = QLabel()
+        self._label.setWordWrap(True)
+        self._label.setCursor(Qt.CursorShape.PointingHandCursor)
+        self._label.mousePressEvent = lambda event: self._box.toggle()
+        lay.addWidget(self._box, 0, Qt.AlignmentFlag.AlignTop)
+        lay.addWidget(self._label, 1)
+
+    def setText(self, text):
+        self._label.setText(text)
+
+    def isChecked(self):
+        return self._box.isChecked()
+
+    def setChecked(self, on):
+        self._box.setChecked(on)
+
+
 class SourceCheckTask(QgsTask):
     """Asks a source's server, in the background, whether it answers (so that useless downloads are not started)."""
 
@@ -335,6 +361,7 @@ class DownloadPage(QWidget):
         self._previous_tool = None
         self._basemap_id = None
         self._task = None
+        self._shut = False
         self._status = {}          # source -> (reachable, reason, time of the check)
         self._checking = set()
         self._retry = QTimer(self)
@@ -384,6 +411,8 @@ class DownloadPage(QWidget):
         QgsApplication.taskManager().addTask(task)
 
     def _source_checked(self, task):
+        if self._shut:
+            return
         if task in _tasks:
             _tasks.remove(task)
         if task.source not in self._checking:
@@ -539,13 +568,13 @@ class DownloadPage(QWidget):
         self.folder.setFilePath(QgsSettings().value(SETTINGS_FOLDER, "") or "")
         self.folder.fileChanged.connect(self._folder_changed)
         lay.addWidget(self.folder)
-        self.chk_skip = QCheckBox()
+        self.chk_skip = WrapCheck()
         self._t(self.chk_skip.setText, "Skip tiles already in the folder")
         self.chk_skip.setChecked(True)
-        self.chk_add = QCheckBox()
+        self.chk_add = WrapCheck()
         self._t(self.chk_add.setText, "Add the tiles to the project when done")
         self.chk_add.setChecked(True)
-        self.chk_vrt = QCheckBox()
+        self.chk_vrt = WrapCheck()
         self._t(self.chk_vrt.setText, "Combine several tiles into one virtual mosaic (.vrt)")
         self.chk_vrt.setChecked(True)
         for chk in (self.chk_skip, self.chk_add, self.chk_vrt):
@@ -676,7 +705,11 @@ class DownloadPage(QWidget):
             QgsProject.instance().layersRemoved.disconnect(self._layers_removed)
         except (TypeError, RuntimeError):
             pass
+        self._shut = True
         self._retry.stop()
+        for task in list(_tasks):        # no callback may reach the widgets once the plugin is unloaded
+            if isinstance(task, (DownloadTask, SourceCheckTask)):
+                task.cancel()
         self.btn_pick.setChecked(False)
         if self._grid is not None:
             try:
@@ -821,6 +854,8 @@ class DownloadPage(QWidget):
         self._log(("✔ %s → %s" if ok else "✘ %s: %s") % (name, text))
 
     def _finished(self, task):
+        if self._shut:
+            return
         if task in _tasks:
             _tasks.remove(task)
         self._task = None

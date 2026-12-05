@@ -84,6 +84,22 @@ class CoreTests(unittest.TestCase):
         self.assertFalse(ok)
         self.assertTrue(why)
 
+    def test_detect_accepts_gebco_grids_but_not_coarse_ones(self):
+        def make(name, pixel, low):
+            path = os.path.join(self.tmp.name, name)
+            ds = gdal.GetDriverByName("GTiff").Create(path, 60, 60, 1, gdal.GDT_Int16)
+            ds.SetGeoTransform((6.0, pixel, 0, 46.0, 0, -pixel))
+            srs = osr.SpatialReference()
+            srs.ImportFromEPSG(4326)
+            ds.SetProjection(srs.ExportToWkt())
+            ds.GetRasterBand(1).WriteArray(np.linspace(low, low + 3000, 3600).reshape(60, 60).astype("int16"))
+            ds = None
+            return path
+
+        self.assertTrue(detect.check_srtm(make("gebco.tif", 1 / 240, -4000))[0])          # 15 arc-seconds, deep sea
+        self.assertFalse(detect.check_srtm(make("coarse.tif", 0.05, 0))[0])               # 3 arc-minutes
+        self.assertFalse(detect.check_srtm(make("abyss.tif", 1 / 240, -20000))[0])        # impossible depths
+
     def test_detect_junk_and_missing_files(self):
         junk = os.path.join(self.tmp.name, "junk.tif")
         open(junk, "wb").write(b"not a tiff")

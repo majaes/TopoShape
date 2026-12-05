@@ -9,7 +9,6 @@ SRTMHGT) in the folder chosen by the user."""
 
 import gzip
 import os
-import shutil
 import urllib.error
 import urllib.parse
 import urllib.request
@@ -114,8 +113,17 @@ def extract_hgt(archive, name, dest_dir):
     target = os.path.join(dest_dir, name + ".hgt")
     part = target + ".part"
     try:
+        limit = max(HGT_SIZES)
         with gzip.open(archive, "rb") as src, open(part, "wb") as out:
-            shutil.copyfileobj(src, out, CHUNK)
+            copied = 0
+            while True:
+                chunk = src.read(CHUNK)
+                if not chunk:
+                    break
+                copied += len(chunk)
+                if copied > limit:       # a corrupt or hostile archive must not fill the disk
+                    raise DownloadError("The extracted file is larger than a tile.")
+                out.write(chunk)
         if os.path.getsize(part) not in HGT_SIZES:
             raise DownloadError("The extracted file has an unexpected size.")
         os.replace(part, target)

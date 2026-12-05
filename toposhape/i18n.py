@@ -194,6 +194,7 @@ FR = {
     "Credits": "Crédits",
     # --- onglet Télécharger
     "Download": "Télécharger",
+    "Processing": "Traitement",
     "Tiles": "Tuiles",
     "Show the tile grid, then click a tile to select it or drag a rectangle to select every tile "
     "inside (Ctrl+drag unselects). Zoom with the mouse wheel, pan with the middle button.":

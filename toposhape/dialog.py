@@ -197,6 +197,8 @@ class ReliefDialog(QWidget):
         for page, text in ((self._settings_page, "Settings"), (self.download, "Download"), (self.log_page, "Log"),
                            (self.about_page, "About")):
             self.tabs.setTabText(self.tabs.indexOf(page), tr(text))
+        self.log_tabs.setTabText(0, tr("Processing"))
+        self.log_tabs.setTabText(1, tr("Download"))
 
     def _update_download_active(self):
         """The tile grid is shown on the map only while the Download tab is visible."""
@@ -357,7 +359,7 @@ class ReliefDialog(QWidget):
         self.tabs.addTab(scroll, "")
 
         # ---- Download tab (SRTM tiles picked on the map canvas)
-        self.download = DownloadPage(self.iface, self._log)
+        self.download = DownloadPage(self.iface, self._log_download)
         self.tabs.addTab(self.download, "")
         self.tabs.currentChanged.connect(lambda _i: self._update_download_active())
 
@@ -365,9 +367,14 @@ class ReliefDialog(QWidget):
         page_log = QWidget()
         lv = QVBoxLayout(page_log)
         lv.setContentsMargins(0, 0, 0, 0)
-        self.log = QTextEdit()
+        self.log = QTextEdit()                 # relief processing
         self.log.setReadOnly(True)
-        lv.addWidget(self.log, 1)
+        self.log_dl = QTextEdit()              # downloads (separate, so that one never erases the other)
+        self.log_dl.setReadOnly(True)
+        self.log_tabs = QTabWidget()
+        self.log_tabs.addTab(self.log, "")
+        self.log_tabs.addTab(self.log_dl, "")
+        lv.addWidget(self.log_tabs, 1)
         tb = QHBoxLayout()
         tb.addStretch(1)
         self.btn_log_save = _icon_button(["/mActionFileSave.svg"], "💾", "")
@@ -383,8 +390,8 @@ class ReliefDialog(QWidget):
         self.log_page = page_log
         self.tabs.addTab(page_log, "")
         self.btn_log_save.clicked.connect(self.save_log)
-        self.btn_log_copy.clicked.connect(lambda: QgsApplication.clipboard().setText(self.log.toPlainText()))
-        self.btn_log_clear.clicked.connect(self.log.clear)
+        self.btn_log_copy.clicked.connect(lambda: QgsApplication.clipboard().setText(self._current_log().toPlainText()))
+        self.btn_log_clear.clicked.connect(lambda: self._current_log().clear())
 
         # ---- About tab
         page_about = QWidget()
@@ -658,6 +665,12 @@ class ReliefDialog(QWidget):
     def _log(self, text):
         self.log.append(text)
 
+    def _log_download(self, text):
+        self.log_dl.append(text)
+
+    def _current_log(self):
+        return self.log_tabs.currentWidget()
+
     def run(self):
         d = self.current()
         if d is None or self._task is not None:
@@ -689,6 +702,7 @@ class ReliefDialog(QWidget):
         self._log(tr("Output: %s") % (self.output_path() or tr("[temporary file]")))
         self._log(tr("Running…"))
         self.tabs.setCurrentWidget(self.log_page)
+        self.log_tabs.setCurrentWidget(self.log)
         self._t0 = time.time()
         self._task = start_relief_task(
             self.iface, d["path"], p, self.output_path(), name, load=self.chk_open.isChecked(),
@@ -717,7 +731,7 @@ class ReliefDialog(QWidget):
         path, _ = QFileDialog.getSaveFileName(self, tr("Save the log"), "toposhape_log.txt", tr("Text (*.txt)"))
         if path:
             with open(path, "w", encoding="utf8") as f:
-                f.write(self.log.toPlainText())
+                f.write(self._current_log().toPlainText())
 
     def cancel(self):
         if self._task is not None:

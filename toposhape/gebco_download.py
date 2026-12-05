@@ -74,22 +74,27 @@ def _write_tile(path, data, south, west):
     from osgeo import gdal, osr
 
     tmp = path + ".part"
-    drv = gdal.GetDriverByName("GTiff")
-    ds = drv.Create(tmp, data.shape[1], data.shape[0], 1, gdal.GDT_Int16,
-                    ["COMPRESS=DEFLATE", "PREDICTOR=2", "TILED=YES"])
-    if ds is None:
-        raise DownloadError("Cannot write %s" % path)
-    step = 1.0 / CELLS_PER_DEGREE
-    ds.SetGeoTransform((west, step, 0.0, south + 1.0, 0.0, -step))
-    srs = osr.SpatialReference()
-    srs.ImportFromEPSG(4326)
-    ds.SetProjection(srs.ExportToWkt())
-    band = ds.GetRasterBand(1)
-    band.WriteArray(data[::-1])
-    band.SetDescription("Elevation (m), negative = depth")
-    ds.FlushCache()
-    ds = None
-    os.replace(tmp, path)
+    try:
+        ds = gdal.GetDriverByName("GTiff").Create(tmp, data.shape[1], data.shape[0], 1, gdal.GDT_Int16,
+                                                  ["COMPRESS=DEFLATE", "PREDICTOR=2", "TILED=YES"])
+        if ds is None:
+            raise DownloadError("Cannot write %s" % path)
+        step = 1.0 / CELLS_PER_DEGREE
+        ds.SetGeoTransform((west, step, 0.0, south + 1.0, 0.0, -step))
+        srs = osr.SpatialReference()
+        srs.ImportFromEPSG(4326)
+        ds.SetProjection(srs.ExportToWkt())
+        band = ds.GetRasterBand(1)
+        band.WriteArray(data[::-1])
+        band.SetDescription("Elevation (m), negative = depth")
+        ds.FlushCache()
+        ds = None
+        os.replace(tmp, path)
+    except RuntimeError as e:
+        raise DownloadError("Cannot write %s: %s" % (path, e))
+    finally:
+        if os.path.exists(tmp):
+            os.remove(tmp)
 
 
 def download_tiles(names, folder, parse_tile, progress=None, cancelled=None, skip_existing=True, opener=None,
@@ -113,9 +118,19 @@ def download_tiles(names, folder, parse_tile, progress=None, cancelled=None, ski
             continue
         wanted.setdefault(corner[0], []).append((corner[1], name, path))
     total = CELLS_PER_DEGREE * len(wanted)
-    done = 0
     if not wanted:
         return paths
+    try:
+        return _download(wanted, paths, total, progress, cancelled, opener, on_tile)
+    finally:
+        from osgeo import gdal
+
+        for key in ("GDAL_HTTP_TIMEOUT", "GDAL_HTTP_MAX_RETRY"):      # options of this worker thread only
+            gdal.SetThreadLocalConfigOption(key, None)
+
+
+def _download(wanted, paths, total, progress, cancelled, opener, on_tile):
+    done = 0
     band = (opener or open_band)()
     for south in sorted(wanted):
         tiles = sorted(wanted[south])

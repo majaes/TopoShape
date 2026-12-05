@@ -20,6 +20,10 @@ _CACHE = {}          # (path, mtime_ns, size) -> (ok, reason): the project's lay
 _CACHE_MAX = 256
 
 
+MAX_GEOGRAPHIC_PIXEL = 0.0045      # degrees: SRTM 1"/3" and the GEBCO grid (15" = 0.004167)
+MIN_ELEVATION = -11500             # metres: the deepest sea floor is about -10 935 m
+
+
 @contextlib.contextmanager
 def _quiet():
     """Silences GDAL error output while probing arbitrary files (the handler stack is thread-local)."""
@@ -38,7 +42,8 @@ def is_rotated(gt):
 
 def check_srtm(path):
     """Returns (ok, reason). An SRTM DEM has one numeric band, plausible elevations and 10-200 m pixels
-    (or 0.00005-0.002 degrees). Results are cached per file (path, modification time, size)."""
+    (or 0.00005-0.002 degrees). GEBCO grids (15 arc-seconds, depths down to -11 000 m) are accepted too.
+    Results are cached per file (path, modification time, size)."""
     if not path or not os.path.isfile(path):
         return False, "file not found"
     try:
@@ -74,7 +79,7 @@ def _check_uncached(path):
         srs = osr.SpatialReference(wkt=ds.GetProjection()) if ds.GetProjection() else None
         px = abs(gt[1])
         if srs is not None and srs.IsGeographic():
-            if not (0.00005 <= px <= 0.002):
+            if not (0.00005 <= px <= MAX_GEOGRAPHIC_PIXEL):
                 return False, "resolution incompatible with SRTM"
         else:
             try:
@@ -96,7 +101,7 @@ def _check_uncached(path):
         if valid.mean() < 0.01:
             return False, "no valid values"
         v = a[valid]
-        if v.min() < -500 or v.max() > 9000:
+        if v.min() < MIN_ELEVATION or v.max() > 9000:
             return False, "values outside the elevation range"
         if v.max() - v.min() < 1:
             return False, "constant raster"

@@ -153,6 +153,13 @@ class DownloadTests(unittest.TestCase):
             dl.extract_hgt(self._write("small.gz", gzip.compress(b"too small")), "N45E006", self.tmp.name)
         self.assertFalse([n for n in os.listdir(self.tmp.name) if n.endswith((".part", ".hgt"))])
 
+    def test_oversized_archive_is_refused_without_filling_the_disk(self):
+        big = gzip.compress(b"\0" * (3601 * 3601 * 2 + 5 * 1024 * 1024))
+        with self.assertRaises(dl.DownloadError) as ctx:
+            dl.extract_hgt(self._write("big.gz", big), "N45E006", self.tmp.name)
+        self.assertIn("larger than a tile", str(ctx.exception))
+        self.assertFalse([n for n in os.listdir(self.tmp.name) if n.endswith((".part", ".hgt"))])
+
     def test_existing_tiles_are_skipped(self):
         existing = self._write("N45E006.hgt", HGT)
         self.assertEqual(dl.download_tile("N45E006", self.tmp.name), existing)
@@ -232,6 +239,18 @@ class GebcoTests(unittest.TestCase):
         self.assertEqual(band.reads, [])
         _, band = self.run_download(["N45E006"], skip_existing=False, progress=lambda d, t: seen.append((d, t)))
         self.assertEqual(seen[-1], (240, 240))
+
+    def test_failed_write_leaves_no_partial_file(self):
+        class Wrong(FakeBand):
+            def ReadAsArray(self, x, y, w, h):
+                import numpy as np
+
+                return np.zeros((h, w), dtype=np.int16)
+        os.mkdir(os.path.join(self.tmp.name, "locked"))
+        with self.assertRaises(gebco.DownloadError):
+            gebco.download_tiles(["N45E006"], os.path.join(self.tmp.name, "locked", "missing"), tiles.parse_tile,
+                                 opener=Wrong)
+        self.assertEqual(os.listdir(os.path.join(self.tmp.name, "locked")), [])
 
     def test_cancel_leaves_no_file(self):
         with self.assertRaises(gebco.Cancelled):

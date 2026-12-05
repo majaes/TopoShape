@@ -5,6 +5,15 @@ All notable changes to TopoShape are documented here. The format follows
 
 ## [Unreleased]
 
+## [0.9.5] - 2026-12-06
+
+### Changed
+- GEBCO: the grid is now read first from the public cloud-optimized GeoTIFF mirror on Source Cooperative (Australian Antarctic Data Centre, no account), and from the CEDA netCDF only when the mirror is unreachable. A source is flagged unavailable only when both fail (the CEDA server was returning HTTP 500).
+- The check of a download source confirms a failed HEAD request with a one-byte ranged GET before declaring the server down.
+
+### Fixed
+- Adding or removing the basemap keeps the visible area of the map instead of zooming to the full extent.
+
 ## [0.9.4] - 2026-12-06
 
 ### Fixed

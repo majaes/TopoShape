@@ -191,6 +191,26 @@ class DownloadTests(unittest.TestCase):
         for code in (404, 500, 503):
             self.assertIs(dl.probe("http://x/y", opener=Refuses(code))[0], False, code)
 
+    def test_probe_head_error_is_confirmed_by_a_ranged_get(self):
+        import io
+        import urllib.error
+
+        class HeadBroken:
+            """A server that answers 500 to HEAD but serves the file (seen on the GEBCO host)."""
+
+            def __init__(self):
+                self.methods = []
+
+            def open(self, request, timeout=None):
+                self.methods.append(request.get_method())
+                if request.get_method() == "HEAD":
+                    raise urllib.error.HTTPError(request.full_url, 500, "Internal Server Error", {}, io.BytesIO())
+                return io.BytesIO(b"x")
+
+        opener = HeadBroken()
+        self.assertEqual(dl.probe("http://x/y", opener=opener), (True, ""))
+        self.assertEqual(opener.methods, ["HEAD", "GET"])
+
     def test_probe_connection_refused_is_unavailable(self):
         import socket
 

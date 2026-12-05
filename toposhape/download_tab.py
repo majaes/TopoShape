@@ -680,7 +680,35 @@ class DownloadPage(QWidget):
                 self._grid.hide()
             self._previous_tool = None
 
+    def _keep_view(self):
+        """Remembers the visible area; the returned function puts it back (QGIS zooms to the full extent when the
+        first layer is added and may change the project CRS)."""
+        extent = self.canvas.extent()
+        crs = self.canvas.mapSettings().destinationCrs()
+
+        def restore():
+            try:
+                box = extent
+                now = self.canvas.mapSettings().destinationCrs()
+                if now != crs:
+                    box = QgsCoordinateTransform(crs, now, QgsProject.instance()).transformBoundingBox(extent)
+                if box.isEmpty() or not box.isFinite():
+                    return
+                self.canvas.setExtent(box)
+                self.canvas.refresh()
+            except Exception:       # a failed restore must never break the toggle
+                pass
+        return restore
+
     def _basemap_toggled(self, on):
+        restore = self._keep_view()
+        try:
+            self._toggle_basemap(on)
+        finally:
+            restore()
+            QTimer.singleShot(0, restore)       # QGIS may zoom again once the layer list is processed
+
+    def _toggle_basemap(self, on):
         project = QgsProject.instance()
         if on:
             uri = "type=xyz&url=https://tile.openstreetmap.org/%7Bz%7D/%7Bx%7D/%7By%7D.png&zmax=19&zmin=0"

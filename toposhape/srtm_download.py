@@ -74,12 +74,14 @@ def fetch(url, dest, progress=None, cancelled=None, opener=None, timeout=60):
     return written
 
 
-def probe(url, opener=None, timeout=4, deadline=6):
+def probe(url, opener=None, timeout=4, deadline=9):
     """Quick availability test of a source, never longer than ``deadline`` seconds.
 
     Returns (True, "") when the server answers and looks healthy, (False, reason) when it is clearly down (no
     connection, 404/410, 5xx) and (None, reason) when nothing could be decided in time (slow link, DNS stall): the
-    caller then lets the download try. A single HEAD request is made; any other answer proves the server is alive."""
+    caller then lets the download try. A HEAD request is made first; some servers (CEDA, behind certain networks) answer
+    it with a 500 although the file downloads fine, so a failed HEAD is confirmed by a one-byte ranged GET before the
+    source is declared down. Any other answer proves the server is alive."""
     import threading
 
     result = []
@@ -95,14 +97,21 @@ def probe(url, opener=None, timeout=4, deadline=6):
 
 def _probe_once(url, opener, timeout):
     opener = opener or urllib.request.build_opener()
-    request = urllib.request.Request(url, method="HEAD", headers={"User-Agent": USER_AGENT})
+    answer = _probe_request(url, opener, timeout, "HEAD", {})
+    if answer[0] is False:
+        answer = _probe_request(url, opener, timeout, "GET", {"Range": "bytes=0-0"})
+    return answer
+
+
+def _probe_request(url, opener, timeout, method, extra):
+    request = urllib.request.Request(url, method=method, headers=dict(extra, **{"User-Agent": USER_AGENT}))
     try:
         with opener.open(request, timeout=timeout):
             return True, ""
     except urllib.error.HTTPError as e:
         e.close()
         if e.code in (404, 410) or (e.code >= 500 and e.code != 501):
-            return False, "The server answered %d %s." % (e.code, e.reason)
+            return False, "HTTP %d %s" % (e.code, e.reason)
         return True, ""          # 401/403/405/501...: the server is there, only HEAD or anonymous access is refused
     except (urllib.error.URLError, OSError) as e:
         reason = getattr(e, "reason", e)

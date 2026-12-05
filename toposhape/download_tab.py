@@ -133,10 +133,7 @@ class TileGridItem(QgsMapCanvasItem):
         if not len(s):
             return
         if gebco and len(s) > GEBCO_MAX_DRAWN:
-            painter.setPen(QColor(20, 70, 130))
-            painter.drawText(QRectF(0, 8, self._canvas.width(), 24), int(Qt.AlignmentFlag.AlignCenter),
-                             tr("Zoom in to see the GEBCO tile grid"))
-            return
+            return          # 64 800 cells: the GEBCO grid appears once zoomed in
         base = QColor(90, 170, 255, 60) if gebco else QColor(255, 220, 90, 70)
         selected = {srtm_tiles.parse_tile(n) for n in self._page.selected}
         painter.setRenderHint(painter.RenderHint.Antialiasing, False)
@@ -344,6 +341,7 @@ class DownloadPage(QWidget):
         self._retry.setSingleShot(True)
         self._retry.timeout.connect(lambda: self.check_source(True))
         self._build()
+        self._update_locks()
         QgsProject.instance().layersRemoved.connect(self._layers_removed)
         self.retranslate()
 
@@ -482,7 +480,8 @@ class DownloadPage(QWidget):
         self.btn_pick = self._tall(QPushButton())
         self.btn_pick.setCheckable(True)
         self._t(self.btn_pick.setText, "Pick tiles on the map")
-        self._t(self.btn_pick.setToolTip, "Click to show the tile grid and pick tiles; click again to hide it")
+        self._t(self.btn_pick.setToolTip, "Click to show the tile grid and pick tiles; click again to hide it. "
+                "Add a basemap first.")
         self.btn_pick.toggled.connect(self._pick_toggled)
         lay.addWidget(self.btn_pick)
         self.btn_osm = self._tall(QPushButton())
@@ -638,14 +637,17 @@ class DownloadPage(QWidget):
                 self.btn_osm.blockSignals(False)
                 self.iface.messageBar().pushMessage("TopoShape", tr("The basemap could not be added."),
                                                     level=_level("Warning"), duration=4)
+                self._update_locks()
                 return
             project.addMapLayer(layer, False)
             project.layerTreeRoot().insertLayer(-1, layer)
             self._basemap_id = layer.id()
+            self._update_locks()
         elif self._basemap_id:
             if project.mapLayer(self._basemap_id) is not None:
                 project.removeMapLayer(self._basemap_id)
             self._basemap_id = None
+            self._update_locks()
 
     def _layers_removed(self, ids):
         """The basemap was removed from the Layers panel: the button follows."""
@@ -654,6 +656,19 @@ class DownloadPage(QWidget):
             self.btn_osm.blockSignals(True)
             self.btn_osm.setChecked(False)
             self.btn_osm.blockSignals(False)
+            self._update_locks()
+
+    def _update_locks(self):
+        """The tile picker needs the basemap; while a download runs everything but Cancel is locked."""
+        busy = self._task is not None
+        if not self.btn_osm.isChecked() and self.btn_pick.isChecked():
+            self.btn_pick.setChecked(False)
+        self.btn_pick.setEnabled(self.btn_osm.isChecked() and not busy)
+        if busy and self.btn_pick.isChecked():
+            self.btn_pick.setChecked(False)
+        for widget in (self.cmb_source, self.btn_osm, self.ed_place, self.btn_go, self.lst, self.btn_remove,
+                       self.btn_clear, self.folder, self.chk_skip, self.chk_add, self.chk_vrt):
+            widget.setEnabled(not busy)
 
     def shutdown(self):
         """Plugin unloaded: removes the grid and the tool from the canvas."""
@@ -793,6 +808,7 @@ class DownloadPage(QWidget):
         _tasks.append(task)
         self.bar.setValue(0)
         self.btn_cancel.setEnabled(True)
+        self._update_locks()
         self._update_summary()
         self._log(tr("Downloading %d tile(s) into %s") % (len(task.names), folder))
         QgsApplication.taskManager().addTask(task)
@@ -809,6 +825,7 @@ class DownloadPage(QWidget):
             _tasks.remove(task)
         self._task = None
         self.btn_cancel.setEnabled(False)
+        self._update_locks()
         self._update_summary()
         bar = self.iface.messageBar()
         if task.cancelled or task.isCanceled():

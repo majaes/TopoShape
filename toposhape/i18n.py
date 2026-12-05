@@ -201,8 +201,9 @@ FR = {
         "pour sélectionner toutes les tuiles qu'il contient (Ctrl+glisser pour désélectionner). Zoomez avec la "
         "molette, déplacez la carte avec le bouton du milieu.",
     "Pick tiles on the map": "Choisir les tuiles sur la carte",
-    "Click to show the tile grid and pick tiles; click again to hide it":
-        "Cliquez pour afficher la grille et choisir des tuiles ; cliquez à nouveau pour la masquer",
+    "Click to show the tile grid and pick tiles; click again to hide it. Add a basemap first.":
+        "Cliquez pour afficher la grille et choisir des tuiles ; cliquez à nouveau pour la masquer. "
+        "Ajoutez d'abord un fond de carte.",
     "Add a basemap": "Ajouter un fond de carte",
     "Click to add an OpenStreetMap layer under your layers; click again to remove it":
         "Cliquez pour ajouter une couche OpenStreetMap sous vos couches ; cliquez à nouveau pour la retirer",
@@ -240,5 +241,4 @@ FR = {
     "This source is not reachable right now (%s). Try again later or pick another source.":
         "Cette source est inaccessible pour le moment (%s). Réessayez plus tard ou choisissez une autre source.",
     "TopoShape: checking the download source": "TopoShape : vérification de la source de téléchargement",
-    "Zoom in to see the GEBCO tile grid": "Zoomez pour voir la grille des tuiles GEBCO",
 }

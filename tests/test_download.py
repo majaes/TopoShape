@@ -299,6 +299,40 @@ class GebcoTests(unittest.TestCase):
         self.assertEqual(int(data[0, 0]), ((y0 + 239) % 3000) * 10 + ((6 + 180) * 240) % 7)   # first row = north
         self.assertIn("4326", ds.GetProjection())
 
+    def test_north_up_mirror_gives_the_same_tile_orientation(self):
+        from osgeo import gdal
+
+        class NorthUp(FakeBand):
+            """Value = 10 * (row from the NORTH) + column mod 7: the cloud-optimized mirror layout."""
+            north_up = True
+
+            def ReadAsArray(self, x, y, w, h):
+                import numpy as np
+
+                self.reads.append((x, y, w, h))
+                return ((np.arange(y, y + h) % 3000).reshape(-1, 1) * 10 + (np.arange(x, x + w) % 7)).astype(np.int16)
+        band = NorthUp()
+        paths = gebco.download_tiles(["N45E006"], self.tmp.name, tiles.parse_tile, opener=lambda: band)
+        ds = gdal.Open(paths[0])
+        data = ds.GetRasterBand(1).ReadAsArray()
+        y0 = (90 - 45 - 1) * 240
+        self.assertEqual(min(y for x, y, w, h in band.reads), y0)
+        self.assertEqual(int(data[0, 0]), (y0 % 3000) * 10 + ((6 + 180) * 240) % 7)             # first row = north
+        self.assertEqual(int(data[239, 0]), ((y0 + 239) % 3000) * 10 + ((6 + 180) * 240) % 7)
+
+    def test_check_falls_back_to_ceda_when_the_mirror_is_down(self):
+        from toposhape import srtm_download
+
+        answers = {gebco.MIRROR_URL: (False, "down"), gebco.URL: (True, "")}
+        orig = srtm_download.probe
+        srtm_download.probe = lambda url, opener=None, **kw: answers[url]
+        try:
+            self.assertEqual(gebco.check(), (True, ""))
+            answers[gebco.URL] = (False, "also down")
+            self.assertEqual(gebco.check(), (False, "down"))
+        finally:
+            srtm_download.probe = orig
+
     def test_tiles_of_one_latitude_band_share_one_read(self):
         paths, band = self.run_download(["N45E006", "N45E007", "N46E006"])
         self.assertEqual(len(paths), 3)

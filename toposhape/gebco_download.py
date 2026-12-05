@@ -8,7 +8,11 @@ file (about 7 GB). The file is HDF5 inside, so only the needed rows are fetched 
 ``/vsicurl/``): a 1° tile costs a few tens of MB of traffic, not the whole file. Several tiles of the same latitude
 band share the same rows and are read together.
 
-Row ``j`` of the grid is the j-th line from the SOUTH pole and column ``i`` the i-th cell from longitude -180°."""
+The same grid is also published as a cloud-optimized GeoTIFF on Source Cooperative (Australian Antarctic Data
+Centre mirror, public bucket). That mirror is tried first; the CEDA netCDF is the fallback when it is unreachable.
+
+In the netCDF, row ``j`` of the grid is the j-th line from the SOUTH pole; in the mirror rows run from the
+north. Column ``i`` is the i-th cell from longitude -180° in both."""
 
 import os
 
@@ -17,6 +21,7 @@ URL = "https://dap.ceda.ac.uk/bodc/gebco/global/gebco_2026/ice_surface_elevation
 CELLS_PER_DEGREE = 240            # 15 arc-seconds
 GRID_WIDTH, GRID_HEIGHT = 360 * CELLS_PER_DEGREE, 180 * CELLS_PER_DEGREE
 ROWS_PER_READ = 2                 # rows fetched per request, between two checks for cancellation
+MIRROR_URL = "https://data.source.coop/ausantarctic/gebco/GEBCO_2026.tif"      # north-up cloud-optimized GeoTIFF
 TIMEOUT = "30"
 
 
@@ -29,14 +34,44 @@ class Cancelled(Exception):
 
 
 def check(opener=None):
-    """Is the GEBCO file reachable on the CEDA server? Returns (ok, reason)."""
+    """Is a GEBCO file reachable (mirror first, then CEDA)? Returns (ok, reason)."""
     from . import srtm_download
 
-    return srtm_download.probe(URL, opener)
+    first = srtm_download.probe(MIRROR_URL, opener)
+    if first[0] is not False:
+        return first
+    second = srtm_download.probe(URL, opener)
+    return second if second[0] is not False else first
 
 
 def tile_path(name, folder):
     return os.path.join(folder, "GEBCO_%s.tif" % name)
+
+
+def open_mirror(url=None):
+    """Opens the cloud-optimized GeoTIFF mirror: rows run from the NORTH (``band.north_up`` is True)."""
+    from osgeo import gdal
+
+    try:
+        gdal.SetThreadLocalConfigOption("GDAL_HTTP_TIMEOUT", TIMEOUT)
+        gdal.SetThreadLocalConfigOption("GDAL_HTTP_MAX_RETRY", "3")
+        ds = gdal.OpenEx("/vsicurl/" + (url or MIRROR_URL), gdal.OF_RASTER, allowed_drivers=["GTiff"])
+    except RuntimeError as e:
+        raise DownloadError("Cannot reach the GEBCO server: %s" % e)
+    if ds is None or ds.RasterCount < 1 or (ds.RasterXSize, ds.RasterYSize) != (GRID_WIDTH, GRID_HEIGHT):
+        raise DownloadError("Cannot reach the GEBCO server.")
+    band = ds.GetRasterBand(1)
+    band._dataset = ds
+    band.north_up = True
+    return band
+
+
+def open_any():
+    """The mirror, or the CEDA file when the mirror cannot be opened."""
+    try:
+        return open_mirror()
+    except DownloadError:
+        return open_band()
 
 
 def open_band(url=None):
@@ -69,8 +104,9 @@ def _read(band, x, y, w, h):
     return data
 
 
-def _write_tile(path, data, south, west):
-    """data: 240 x 240 array, first row = SOUTH edge. Written as a north-up GeoTIFF (WGS84, Int16)."""
+def _write_tile(path, data, south, west, north_up=False):
+    """data: 240 x 240 array, first row = SOUTH edge (NORTH edge when ``north_up``). Written as a north-up GeoTIFF
+    (WGS84, Int16)."""
     from osgeo import gdal, osr
 
     tmp = path + ".part"
@@ -85,7 +121,7 @@ def _write_tile(path, data, south, west):
         srs.ImportFromEPSG(4326)
         ds.SetProjection(srs.ExportToWkt())
         band = ds.GetRasterBand(1)
-        band.WriteArray(data[::-1])
+        band.WriteArray(data if north_up else data[::-1])
         band.SetDescription("Elevation (m), negative = depth")
         ds.FlushCache()
         ds = None
@@ -131,12 +167,13 @@ def download_tiles(names, folder, parse_tile, progress=None, cancelled=None, ski
 
 def _download(wanted, paths, total, progress, cancelled, opener, on_tile):
     done = 0
-    band = (opener or open_band)()
+    band = (opener or open_any)()
+    north_up = bool(getattr(band, "north_up", False))
     for south in sorted(wanted):
         tiles = sorted(wanted[south])
         x0 = (tiles[0][0] + 180) * CELLS_PER_DEGREE
         x1 = (tiles[-1][0] + 181) * CELLS_PER_DEGREE
-        y0 = (south + 90) * CELLS_PER_DEGREE
+        y0 = ((90 - south - 1) if north_up else (south + 90)) * CELLS_PER_DEGREE
         rows = []
         for r in range(0, CELLS_PER_DEGREE, ROWS_PER_READ):
             if cancelled and cancelled():
@@ -153,7 +190,7 @@ def _download(wanted, paths, total, progress, cancelled, opener, on_tile):
             if cancelled and cancelled():
                 raise Cancelled()
             c = (west + 180) * CELLS_PER_DEGREE - x0
-            _write_tile(path, strip[:, c:c + CELLS_PER_DEGREE], south, west)
+            _write_tile(path, strip[:, c:c + CELLS_PER_DEGREE], south, west, north_up)
             paths.append(path)
             if on_tile:
                 on_tile(name, path)

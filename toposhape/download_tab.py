@@ -167,8 +167,8 @@ class TileGridItem(QgsMapCanvasItem):
                     for lon, lat in ((b, a), (b + 1, a), (b + 1, a + 1), (b, a + 1)):
                         p = to_pixel.transform(to_map.transform(QgsPointXY(float(lon), float(lat))))
                         poly.append(QPointF(p.x(), p.y()))
-                except Exception:  # noqa: BLE001  # nosec B112  (a corner outside the projection's domain)
-                    continue
+                except Exception:  # noqa: BLE001  # nosec B112
+                    continue      # a corner outside the projection's domain
                 painter.setBrush(QColor(255, 120, 0, 150) if (int(a), int(b)) in selected else base)
                 painter.drawPolygon(poly)
 

@@ -166,6 +166,10 @@
     ]
   },
   "releases": {
+    "0.9.3": {
+      "en": "Download tab: SRTM and GEBCO (sea floor) tiles picked on the map, no account.",
+      "fr": "Onglet Télécharger : tuiles SRTM et GEBCO (fonds marins) choisies sur la carte, sans compte."
+    },
     "0.9.2": {
       "en": "Fixes: preview after first opening, layer list refresh, cancel cleanup, rotated rasters.",
       "fr": "Corrections : aperçu à la première ouverture, liste des couches, nettoyage à l'annulation, rasters pivotés."

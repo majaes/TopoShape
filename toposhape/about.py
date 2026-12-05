@@ -86,8 +86,10 @@ GitHub : <a href="{profile}">@majaes</a><br>
         h_credits=t("Credits", "Crédits"),
         credits=t("SRTM elevation data: NASA / NGA / USGS. SRTM tile index of the Download tab: "
                   "<a href=\"https://dwtkns.com/srtm30m/\">dwtkns.com/srtm30m</a> (Derek Watkins). "
+                  "Bathymetry: GEBCO Compilation Group (GEBCO_2026 Grid), served by CEDA. "
                   "Built with QGIS, GDAL and NumPy.",
                   "Données d'altitude SRTM : NASA / NGA / USGS. Index des tuiles de l'onglet Télécharger : "
                   "<a href=\"https://dwtkns.com/srtm30m/\">dwtkns.com/srtm30m</a> (Derek Watkins). "
+                  "Bathymétrie : GEBCO Compilation Group (GEBCO_2026 Grid), diffusée par le CEDA. "
                   "Réalisé avec QGIS, GDAL et NumPy."),
     )

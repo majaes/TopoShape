@@ -15,18 +15,36 @@ from qgis.gui import QgsFileWidget, QgsMapCanvasItem, QgsMapTool, QgsRubberBand
 from qgis.PyQt.QtCore import QPointF, QRectF, Qt, pyqtSignal
 from qgis.PyQt.QtGui import QColor, QPen, QPolygonF
 from qgis.PyQt.QtWidgets import (
-    QCheckBox, QFrame, QGroupBox, QHBoxLayout, QLabel, QLineEdit, QListWidget, QProgressBar, QPushButton, QScrollArea,
-    QVBoxLayout, QWidget,
+    QCheckBox, QComboBox, QFrame, QGroupBox, QHBoxLayout, QLabel, QLineEdit, QListWidget, QProgressBar, QPushButton,
+    QScrollArea, QVBoxLayout, QWidget,
 )
 
-from . import log, srtm_download, srtm_tiles
+from . import gebco_download, log, srtm_download, srtm_tiles
 from .i18n import tr
 
 WGS84 = "EPSG:4326"
-TILE_ESTIMATE_MB = 20          # a zipped / gzipped 1° tile weighs roughly 10-25 MB
+TILE_ESTIMATE_MB = 20          # a gzipped 1° SRTM tile weighs roughly 10-25 MB
+GEBCO_BAND_MB = 25             # GEBCO: traffic for one latitude band of 1° (the tiles of a band are read together)
+GEBCO_MAX_DRAWN = 6000         # the GEBCO grid has 64 800 cells: it is drawn only once zoomed in
+SOURCES = ("srtm", "gebco")
 SETTINGS_FOLDER = "TopoShape/downloadFolder"
 MAX_SLOW_TILES = 1500          # grids in a CRS other than EPSG:4326 / 3857 are drawn tile by tile
 _tasks = []                    # keeps the running download tasks alive
+SOURCE_TITLES = {
+    "srtm": "SRTM 1″ · land · 30 m",
+    "gebco": "GEBCO 2026 · land + sea floor · 450 m",
+}
+SOURCE_NOTES = {
+    "srtm": "Source: AWS Terrain Tiles (SRTM 1″, about 30 m, 60°N-56°S). No account needed.",
+    "gebco": "Source: GEBCO_2026 Grid (15 arc-seconds, about 450 m), the reference bathymetry of the world's oceans. "
+             "Elevations in metres, negative under water. No account needed.",
+}
+SOURCE_CREDITS = {
+    "srtm": "Tile index and idea: <a href=\"https://dwtkns.com/srtm30m/\">dwtkns.com/srtm30m</a> (Derek "
+            "Watkins). Elevation data: NASA / NGA / USGS, via AWS Open Data.",
+    "gebco": "GEBCO Compilation Group (2026) GEBCO 2026 Grid, doi:10.5285/4f68d5c7-45eb-f999-e063-7086abc036fa, "
+             "served by CEDA. Not for navigation or safety at sea.",
+}
 
 
 def _level(name):
@@ -43,17 +61,21 @@ def _can_cancel():
         return QgsTask.CanCancel
 
 
-def _index_arrays():
-    """(south, west) of every existing tile as two integer arrays (built once)."""
-    global _ARRAYS
-    if _ARRAYS is None:
-        corners = [srtm_tiles.parse_tile(n) for n in sorted(srtm_tiles.load_index())]
-        arr = np.array(corners, dtype=np.int32).reshape(-1, 2)
-        _ARRAYS = (arr[:, 0], arr[:, 1])
-    return _ARRAYS
+def _index_arrays(source="srtm"):
+    """(south, west) of every tile of a source as two integer arrays (built once)."""
+    if source not in _ARRAYS:
+        if source == "gebco":
+            south, west = np.meshgrid(np.arange(-90, 90, dtype=np.int32), np.arange(-180, 180, dtype=np.int32),
+                                      indexing="ij")
+            _ARRAYS[source] = (south.ravel(), west.ravel())
+        else:
+            corners = [srtm_tiles.parse_tile(n) for n in sorted(srtm_tiles.load_index())]
+            arr = np.array(corners, dtype=np.int32).reshape(-1, 2)
+            _ARRAYS[source] = (arr[:, 0], arr[:, 1])
+    return _ARRAYS[source]
 
 
-_ARRAYS = None
+_ARRAYS = {}
 
 
 def _merc_x(lon):
@@ -70,7 +92,7 @@ def _unmerc_y(y):
 
 
 class TileGridItem(QgsMapCanvasItem):
-    """Draws the 1° SRTM tiles over the map canvas: existing tiles in yellow, selected ones in orange."""
+    """Draws the 1° tiles of the chosen source over the map canvas (SRTM yellow, GEBCO blue, selected orange)."""
 
     def __init__(self, canvas, page):
         super().__init__(canvas)
@@ -112,14 +134,21 @@ class TileGridItem(QgsMapCanvasItem):
             west, south, east, north = self._visible_wgs84(settings, kind)
         except Exception:  # noqa: BLE001  (extent not transformable, e.g. a local projection far from the data)
             return
-        souths, wests = _index_arrays()
+        gebco = self._page.source == "gebco"
+        souths, wests = _index_arrays(self._page.source)
         keep = (wests + 1 > west) & (wests < east) & (souths + 1 > south) & (souths < north)
         s, w = souths[keep], wests[keep]
         if not len(s):
             return
+        if gebco and len(s) > GEBCO_MAX_DRAWN:
+            painter.setPen(QColor(20, 70, 130))
+            painter.drawText(QRectF(0, 8, self._canvas.width(), 24), int(Qt.AlignmentFlag.AlignCenter),
+                             tr("Zoom in to see the GEBCO tile grid"))
+            return
+        base = QColor(90, 170, 255, 60) if gebco else QColor(255, 220, 90, 70)
         selected = {srtm_tiles.parse_tile(n) for n in self._page.selected}
         painter.setRenderHint(painter.RenderHint.Antialiasing, False)
-        pen = QPen(QColor(150, 120, 20, 150))
+        pen = QPen(QColor(30, 90, 160, 150) if gebco else QColor(150, 120, 20, 150))
         pen.setWidth(0)
         painter.setPen(pen)
         ext = settings.visibleExtent()
@@ -133,7 +162,7 @@ class TileGridItem(QgsMapCanvasItem):
             py0, py1 = (ext.yMaximum() - y1) / mupp, (ext.yMaximum() - y0) / mupp
             rects = [QRectF(a, b, c - a, d - b) for a, b, c, d in zip(px0, py0, px1, py1)]
             chosen = np.array([(int(a), int(b)) in selected for a, b in zip(s, w)], dtype=bool)
-            painter.setBrush(QColor(255, 220, 90, 70))
+            painter.setBrush(base)
             painter.drawRects([r for r, c in zip(rects, chosen) if not c])
             painter.setBrush(QColor(255, 120, 0, 150))
             painter.drawRects([r for r, c in zip(rects, chosen) if c])
@@ -151,8 +180,7 @@ class TileGridItem(QgsMapCanvasItem):
                         poly.append(QPointF(p.x(), p.y()))
                 except Exception:  # noqa: BLE001  (a corner outside the projection's domain)
                     continue
-                painter.setBrush(QColor(255, 120, 0, 150) if (int(a), int(b)) in selected
-                                 else QColor(255, 220, 90, 70))
+                painter.setBrush(QColor(255, 120, 0, 150) if (int(a), int(b)) in selected else base)
                 painter.drawPolygon(poly)
 
     def _labels(self, painter, rects, s, w):
@@ -225,14 +253,38 @@ class DownloadTask(QgsTask):
 
     tile_done = pyqtSignal(str, bool, str)     # tile name, success, message (emitted from the worker thread)
 
-    def __init__(self, names, folder, skip_existing):
-        super().__init__(tr("TopoShape: download SRTM tiles"), _can_cancel())
-        self.names, self.folder, self.skip_existing = names, folder, skip_existing
+    def __init__(self, names, folder, skip_existing, source="srtm"):
+        super().__init__(tr("TopoShape: download elevation tiles"), _can_cancel())
+        self.names, self.folder, self.skip_existing, self.source = names, folder, skip_existing, source
         self.paths = []
         self.failed = []
         self.cancelled = False
 
+    def _run_gebco(self):
+        def on_tile(name, path):
+            self.paths.append(path)
+            self.tile_done.emit(name, True, path)
+
+        try:
+            gebco_download.download_tiles(
+                self.names, self.folder, srtm_tiles.parse_tile,
+                progress=lambda done, total: self.setProgress(100.0 * done / total if total else 100.0),
+                cancelled=self.isCanceled, skip_existing=self.skip_existing, on_tile=on_tile)
+        except gebco_download.Cancelled:
+            self.cancelled = True
+            return False
+        except Exception as e:  # noqa: BLE001  (a GEBCO read error stops the tiles that were not written yet)
+            text = str(e) if isinstance(e, gebco_download.DownloadError) else "%s: %s" % (type(e).__name__, e)
+            written = {os.path.basename(p) for p in self.paths}
+            for name in self.names:
+                if os.path.basename(gebco_download.tile_path(name, self.folder)) not in written:
+                    self.failed.append(name)
+            self.tile_done.emit(self.failed[0] if self.failed else "GEBCO", False, text)
+        return True
+
     def run(self):
+        if self.source == "gebco":
+            return self._run_gebco()
         total = len(self.names)
         for i, name in enumerate(self.names):
             if self.isCanceled():
@@ -288,7 +340,34 @@ class DownloadPage(QWidget):
     def retranslate(self):
         for setter, text in self._tr_items:
             setter(tr(text))
+        index = self.cmb_source.currentIndex()
+        self.cmb_source.blockSignals(True)
+        for i, key in enumerate(SOURCES):
+            self.cmb_source.setItemText(i, tr(SOURCE_TITLES[key]))
+        self.cmb_source.setCurrentIndex(max(index, 0))
+        self.cmb_source.blockSignals(False)
+        self.lbl_source.setText(tr(SOURCE_NOTES[self.source]))
+        self.lbl_credit.setText(tr(SOURCE_CREDITS[self.source]))
         self._update_summary()
+
+    @property
+    def source(self):
+        key = self.cmb_source.currentData() if hasattr(self, "cmb_source") else None
+        return key if key in SOURCES else "srtm"
+
+    def _source_changed(self, _index):
+        """Another source: the selection of the previous one does not apply any more."""
+        self.selected = []
+        self.retranslate()
+        self._selection_changed()
+
+    def _tile_exists(self, name):
+        if self.source == "gebco":
+            return srtm_tiles.parse_tile(name) is not None
+        return srtm_tiles.exists(name)
+
+    def _tile_ids(self, west, south, east, north):
+        return srtm_tiles.tiles_in_bounds(west, south, east, north, only_existing=self.source != "gebco")
 
     # ------------------------------------------------------------------ UI
     def _group(self, title):
@@ -322,6 +401,17 @@ class DownloadPage(QWidget):
 
         # ---- tiles
         box, lay = self._group("Tiles")
+        lbl = QLabel()
+        self._t(lbl.setText, "Elevation source")
+        lay.addWidget(lbl)
+        self.cmb_source = QComboBox()
+        self.cmb_source.setMinimumHeight(30)
+        self.cmb_source.setSizeAdjustPolicy(QComboBox.SizeAdjustPolicy.AdjustToMinimumContentsLengthWithIcon)
+        self.cmb_source.setMinimumContentsLength(12)
+        for key in SOURCES:
+            self.cmb_source.addItem("", key)
+        self.cmb_source.currentIndexChanged.connect(self._source_changed)
+        lay.addWidget(self.cmb_source)
         self.lbl_help = QLabel()
         self.lbl_help.setWordWrap(True)
         self.lbl_help.setEnabled(False)
@@ -379,7 +469,7 @@ class DownloadPage(QWidget):
         box, lay = self._group("Download")
         self.lbl_source = QLabel()
         self.lbl_source.setWordWrap(True)
-        self._t(self.lbl_source.setText, "Source: AWS Terrain Tiles (SRTM 1″, about 30 m). No account needed.")
+        self.lbl_source.setEnabled(False)
         lay.addWidget(self.lbl_source)
         lbl = QLabel()
         self._t(lbl.setText, "Download folder")
@@ -410,9 +500,7 @@ class DownloadPage(QWidget):
         self.lbl_credit.setWordWrap(True)
         self.lbl_credit.setOpenExternalLinks(True)
         self.lbl_credit.setEnabled(False)
-        self._t(self.lbl_credit.setText,
-                "Tile index and idea: <a href=\"https://dwtkns.com/srtm30m/\">dwtkns.com/srtm30m</a> (Derek "
-                "Watkins). Elevation data: NASA / NGA / USGS, via AWS Open Data.")
+        self.lbl_credit.setText("")
         v.addWidget(self.lbl_credit)
         v.addStretch(1)
 
@@ -540,7 +628,7 @@ class DownloadPage(QWidget):
         except Exception:  # noqa: BLE001
             return
         name = srtm_tiles.tile_name(p.y(), p.x())
-        if not srtm_tiles.exists(name):
+        if not self._tile_exists(name):
             self.iface.messageBar().pushMessage("TopoShape", tr("No SRTM tile here (sea or outside 60°N-56°S)."),
                                                 level=_level("Info"), duration=3)
             return
@@ -555,7 +643,7 @@ class DownloadPage(QWidget):
             box = self._to_wgs84().transformBoundingBox(rect)
         except Exception:  # noqa: BLE001
             return
-        names = srtm_tiles.tiles_in_bounds(box.xMinimum(), box.yMinimum(), box.xMaximum(), box.yMaximum())
+        names = self._tile_ids(box.xMinimum(), box.yMinimum(), box.xMaximum(), box.yMaximum())
         for name in names:
             if remove and name in self.selected:
                 self.selected.remove(name)
@@ -605,7 +693,12 @@ class DownloadPage(QWidget):
     def _update_summary(self):
         n = len(self.selected)
         self.lbl_selection.setText(tr("Selected tiles: %d") % n)
-        self.lbl_summary.setText(tr("About %d MB to download (%d tile(s)).") % (n * TILE_ESTIMATE_MB, n) if n
+        if self.source == "gebco":
+            bands = len({srtm_tiles.parse_tile(name)[0] for name in self.selected})
+            mb = bands * GEBCO_BAND_MB
+        else:
+            mb = n * TILE_ESTIMATE_MB
+        self.lbl_summary.setText(tr("About %d MB to download (%d tile(s)).") % (mb, n) if n
                                  else tr("Select at least one tile on the map."))
         self.btn_download.setEnabled(n > 0 and self._task is None)
 
@@ -623,7 +716,7 @@ class DownloadPage(QWidget):
         except OSError as e:
             bar.pushMessage("TopoShape", tr("Cannot use this folder: %s") % e, level=_level("Critical"), duration=0)
             return
-        task = DownloadTask(list(self.selected), folder, self.chk_skip.isChecked())
+        task = DownloadTask(list(self.selected), folder, self.chk_skip.isChecked(), self.source)
         task.tile_done.connect(self._on_tile_done)
         task.progressChanged.connect(lambda p: self.bar.setValue(int(p)))
         task.taskCompleted.connect(lambda: self._finished(task))
@@ -681,8 +774,9 @@ class DownloadPage(QWidget):
     def _build_vrt(self, paths, folder):
         from osgeo import gdal
 
-        names = sorted(os.path.splitext(os.path.basename(p))[0] for p in paths)
-        vrt = os.path.join(folder, "srtm_%s_to_%s_%dtiles.vrt" % (names[0], names[-1], len(names)))
+        names = sorted(os.path.splitext(os.path.basename(p))[0].replace("GEBCO_", "") for p in paths)
+        prefix = "gebco" if self.source == "gebco" else "srtm"
+        vrt = os.path.join(folder, "%s_%s_to_%s_%dtiles.vrt" % (prefix, names[0], names[-1], len(names)))
         ds = gdal.BuildVRT(vrt, list(paths))
         if ds is None:
             log.warning("Could not build the mosaic %s" % vrt)

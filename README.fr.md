@@ -52,10 +52,11 @@ La **légende d'altitude** s'utilise dans une mise en page ou s'exporte en image
   Renseignez un chemin dans *Relief révélé* pour conserver le résultat.
 - **Grands rasters** : traitement par tuiles dans une tâche d'arrière-plan (annulable) ; MNT en degrés (WGS84) gérés
   automatiquement.
-- **Onglet Télécharger** : affichez une grille jaune de tuiles de 1° sur la carte QGIS (comme
+- **Onglet Télécharger** : affichez une grille de tuiles de 1° sur la carte QGIS (comme
   [dwtkns.com/srtm30m](https://dwtkns.com/srtm30m/)), cliquez ou tracez pour choisir des tuiles et téléchargez-les dans le
-  dossier de votre choix, depuis les AWS Terrain Tiles publiques (SRTM 1″, sans compte). Fond de carte OpenStreetMap,
-  mosaïque virtuelle et chargement dans le projet en option.
+  dossier de votre choix, sans compte : SRTM 1″ (terres, environ 30 m) depuis les AWS Terrain Tiles publiques, ou la grille
+  GEBCO_2026 (terres et fonds marins, environ 450 m) pour la bathymétrie. Fond de carte OpenStreetMap, mosaïque virtuelle
+  et chargement dans le projet en option.
 - **Interface bilingue** (anglais par défaut, français) avec une bascule dans le panneau ; le choix est mémorisé.
 - **Nettoyage automatique** du dossier temporaire (fermeture de QGIS, désactivation/suppression du plugin, et au
   démarrage pour les restes d'anciennes sessions).

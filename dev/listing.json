@@ -35,8 +35,8 @@
           "text": "for print layouts, exportable as PNG or JPEG."
         },
         {
-          "title": "Download SRTM tiles",
-          "text": "show the tile grid on the QGIS map, pick 1° tiles and download them into a folder of your choice (AWS Terrain Tiles, no account)."
+          "title": "Download elevation tiles",
+          "text": "show the tile grid on the QGIS map, pick 1° tiles and download them into a folder of your choice, with no account: SRTM (land, about 30 m) or GEBCO (land and sea floor, about 450 m) for bathymetry."
         },
         {
           "title": "Large rasters",
@@ -82,8 +82,8 @@
           "text": "pour les mises en page, exportable en PNG ou JPEG."
         },
         {
-          "title": "Télécharger des tuiles SRTM",
-          "text": "affichez la grille des tuiles sur la carte QGIS, choisissez des tuiles de 1° et téléchargez-les dans le dossier de votre choix (AWS Terrain Tiles, sans compte)."
+          "title": "Télécharger des tuiles d'altitude",
+          "text": "affichez la grille des tuiles sur la carte QGIS, choisissez des tuiles de 1° et téléchargez-les dans le dossier de votre choix, sans compte : SRTM (terres, environ 30 m) ou GEBCO (terres et fonds marins, environ 450 m) pour la bathymétrie."
         },
         {
           "title": "Gros rasters",
@@ -107,7 +107,7 @@
       },
       {
         "q": "Does it need an Internet connection?",
-        "a": "Only for the optional Download tab, which contacts AWS when you press Download (and for the OpenStreetMap basemap button). The relief computation runs locally with GDAL and NumPy."
+        "a": "Only for the optional Download tab, which contacts AWS or CEDA when you press Download (and for the OpenStreetMap basemap button). The relief computation runs locally with GDAL and NumPy."
       },
       {
         "q": "Does it work on Mac and Linux?",
@@ -122,8 +122,8 @@
         "a": "Yes. They are processed tile by tile in the background and the run can be cancelled."
       },
       {
-        "q": "How do I download SRTM tiles?",
-        "a": "Open the Download tab, click Pick tiles on the map, click or drag on the map to select 1° tiles, choose a folder and press Download. The tiles come from the public AWS Terrain Tiles: no account is needed."
+        "q": "How do I download elevation tiles?",
+        "a": "Open the Download tab, choose the source (SRTM for land, GEBCO for the sea floor), click Pick tiles on the map, click or drag on the map to select 1° tiles, choose a folder and press Download. No account is needed."
       }
     ],
     "fr": [
@@ -133,7 +133,7 @@
       },
       {
         "q": "Faut-il une connexion Internet ?",
-        "a": "Seulement pour l'onglet Télécharger (facultatif), qui contacte AWS quand vous appuyez sur Télécharger (et pour le bouton de fond de carte OpenStreetMap). Le calcul du relief s'exécute en local avec GDAL et NumPy."
+        "a": "Seulement pour l'onglet Télécharger (facultatif), qui contacte AWS ou le CEDA quand vous appuyez sur Télécharger (et pour le bouton de fond de carte OpenStreetMap). Le calcul du relief s'exécute en local avec GDAL et NumPy."
       },
       {
         "q": "Fonctionne-t-il sur Mac et Linux ?",
@@ -148,20 +148,20 @@
         "a": "Oui. Ils sont traités par dalles en arrière-plan et le calcul peut être annulé."
       },
       {
-        "q": "Comment télécharger des tuiles SRTM ?",
-        "a": "Ouvrez l'onglet Télécharger, cliquez sur Choisir les tuiles sur la carte, cliquez ou tracez sur la carte pour choisir des tuiles de 1°, choisissez un dossier puis appuyez sur Télécharger. Les tuiles viennent des AWS Terrain Tiles publiques : aucun compte n'est nécessaire."
+        "q": "Comment télécharger des tuiles d'altitude ?",
+        "a": "Ouvrez l'onglet Télécharger, choisissez la source (SRTM pour les terres, GEBCO pour les fonds marins), cliquez sur Choisir les tuiles sur la carte, cliquez ou tracez sur la carte pour choisir des tuiles de 1°, choisissez un dossier puis appuyez sur Télécharger. Aucun compte n'est nécessaire."
       }
     ]
   },
   "dataSafety": {
     "en": [
       "Relief computation runs on your computer: TopoShape collects nothing.",
-      "Downloads (optional Download tab) go to AWS only when you press Download, and send nothing about you.",
+      "Downloads (optional Download tab) go to AWS or CEDA only when you press Download, and send nothing about you.",
       "The optional update channel only adds a repository entry to the QGIS settings, which QGIS itself then queries."
     ],
     "fr": [
       "Le calcul du relief s'exécute sur votre ordinateur : TopoShape ne collecte rien.",
-      "Les téléchargements (onglet Télécharger, facultatif) ne partent vers AWS que lorsque vous appuyez sur Télécharger, et n'envoient rien à votre sujet.",
+      "Les téléchargements (onglet Télécharger, facultatif) ne partent vers AWS ou le CEDA que lorsque vous appuyez sur Télécharger, et n'envoient rien à votre sujet.",
       "Le canal de mise à jour facultatif ajoute seulement une entrée de dépôt aux réglages de QGIS, que QGIS interroge ensuite lui-même."
     ]
   },

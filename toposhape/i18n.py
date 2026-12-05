@@ -212,8 +212,8 @@ FR = {
         "Centre la carte sur ces coordonnées ou cette tuile (comme Entrée)",
     "Remove": "Retirer",
     "Clear": "Vider",
-    "Source: AWS Terrain Tiles (SRTM 1″, about 30 m). No account needed.":
-        "Source : AWS Terrain Tiles (SRTM 1″, environ 30 m). Aucun compte nécessaire.",
+    "Source: AWS Terrain Tiles (SRTM 1″, about 30 m, 60°N-56°S). No account needed.":
+        "Source : AWS Terrain Tiles (SRTM 1″, environ 30 m, 60°N-56°S). Aucun compte nécessaire.",
     "Download folder": "Dossier de téléchargement",
     "Choose the download folder": "Choisir le dossier de téléchargement",
     "Skip tiles already in the folder": "Ignorer les tuiles déjà présentes dans le dossier",
@@ -239,5 +239,17 @@ FR = {
     "%d tile(s) downloaded.": "%d tuile(s) téléchargée(s).",
     "%d failed (see the Log tab).": "%d en échec (voir l'onglet Journal).",
     "Mosaic: %s": "Mosaïque : %s",
-    "TopoShape: download SRTM tiles": "TopoShape : téléchargement de tuiles SRTM",
+    "TopoShape: download elevation tiles": "TopoShape : téléchargement de tuiles d'altitude",
+    "Elevation source": "Source d'altitude",
+    "SRTM 1″ · land · 30 m": "SRTM 1″ · terres · 30 m",
+    "GEBCO 2026 · land + sea floor · 450 m": "GEBCO 2026 · terres + fonds marins · 450 m",
+    "Source: GEBCO_2026 Grid (15 arc-seconds, about 450 m), the reference bathymetry of the world's oceans. "
+    "Elevations in metres, negative under water. No account needed.":
+        "Source : GEBCO_2026 Grid (15 secondes d'arc, environ 450 m), la bathymétrie de référence des océans du "
+        "monde. Altitudes en mètres, négatives sous l'eau. Aucun compte nécessaire.",
+    "GEBCO Compilation Group (2026) GEBCO 2026 Grid, doi:10.5285/4f68d5c7-45eb-f999-e063-7086abc036fa, "
+    "served by CEDA. Not for navigation or safety at sea.":
+        "GEBCO Compilation Group (2026) GEBCO 2026 Grid, doi:10.5285/4f68d5c7-45eb-f999-e063-7086abc036fa, "
+        "diffusée par le CEDA. Ne pas utiliser pour la navigation ni la sécurité en mer.",
+    "Zoom in to see the GEBCO tile grid": "Zoomez pour voir la grille des tuiles GEBCO",
 }

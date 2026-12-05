@@ -44,7 +44,7 @@ docs/images/          README screenshots
 
 ## Download tab
 
-`srtm_tiles.py` (names, bundled index `data/srtm_tiles.txt`), `srtm_download.py` (engine, no Qt, tested against a local HTTP server in `tests/test_download.py`) and `download_tab.py` (tab, canvas grid item, picker tool, `QgsTask`). Only the public AWS Terrain Tiles are used: no account, no token, nothing to store.
+`srtm_tiles.py` (names, bundled index `data/srtm_tiles.txt`), `srtm_download.py` (SRTM engine, no Qt, tested against a local HTTP server in `tests/test_download.py`), `gebco_download.py` (GEBCO engine: reads the rows of the CEDA netCDF with GDAL `/vsicurl/` and the HDF5 driver, one latitude band at a time, and writes one GeoTIFF per 1° tile; tested with a fake band) and `download_tab.py` (tab, source selector, canvas grid item, picker tool, `QgsTask`). Only public services are used: no account, no token, nothing to store. GDAL's global configuration is never changed (thread-local options only).
 
 ## Tests
 

@@ -12,6 +12,7 @@ import unittest
 
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 
+from toposhape import gebco_download as gebco  # noqa: E402
 from toposhape import srtm_download as dl  # noqa: E402
 from toposhape import srtm_tiles as tiles  # noqa: E402
 
@@ -160,6 +161,97 @@ class DownloadTests(unittest.TestCase):
     def test_url(self):
         self.assertEqual(dl.tile_url("S01W001"),
                          "https://elevation-tiles-prod.s3.amazonaws.com/skadi/S01/S01W001.hgt.gz")
+
+
+class FakeBand:
+    """Stands for the remote GEBCO band: value = 10 * (row from the south) + (column from -180°) mod 7, Int16."""
+
+    def __init__(self):
+        self.reads = []
+
+    def ReadAsArray(self, x, y, w, h):
+        import numpy as np
+
+        self.reads.append((x, y, w, h))
+        rows = (np.arange(y, y + h) % 3000).reshape(-1, 1)
+        cols = (np.arange(x, x + w) % 7).reshape(1, -1)
+        return (rows * 10 + cols).astype(np.int16)
+
+
+class GebcoTests(unittest.TestCase):
+    def setUp(self):
+        self.tmp = tempfile.TemporaryDirectory()
+
+    def tearDown(self):
+        self.tmp.cleanup()
+
+    def run_download(self, names, **kw):
+        band = FakeBand()
+        paths = gebco.download_tiles(names, self.tmp.name, tiles.parse_tile, opener=lambda: band, **kw)
+        return paths, band
+
+    def test_tiles_are_cut_with_the_right_georeferencing_and_orientation(self):
+        from osgeo import gdal
+
+        paths, _ = self.run_download(["N45E006"])
+        ds = gdal.Open(paths[0])
+        self.assertEqual((ds.RasterXSize, ds.RasterYSize), (240, 240))
+        gt = ds.GetGeoTransform()
+        self.assertAlmostEqual(gt[0], 6.0)
+        self.assertAlmostEqual(gt[3], 46.0)                        # north edge
+        self.assertAlmostEqual(gt[1], 1 / 240)
+        self.assertAlmostEqual(gt[5], -1 / 240)
+        data = ds.GetRasterBand(1).ReadAsArray()
+        y0 = (45 + 90) * 240
+        self.assertEqual(int(data[239, 0]), (y0 % 3000) * 10 + ((6 + 180) * 240) % 7)    # last row = south edge
+        self.assertEqual(int(data[0, 0]), ((y0 + 239) % 3000) * 10 + ((6 + 180) * 240) % 7)   # first row = north
+        self.assertIn("4326", ds.GetProjection())
+
+    def test_tiles_of_one_latitude_band_share_one_read(self):
+        paths, band = self.run_download(["N45E006", "N45E007", "N46E006"])
+        self.assertEqual(len(paths), 3)
+        bands = {(x, w) for x, y, w, h in band.reads if y < (46 + 90) * 240}
+        self.assertEqual(bands, {((6 + 180) * 240, 480)})          # one strip 2 tiles wide for the 45° band
+        self.assertEqual(sum(h for x, y, w, h in band.reads), 480)
+
+    def test_existing_tiles_are_skipped_and_progress_reported(self):
+        paths, _ = self.run_download(["N45E006"])
+        seen = []
+        paths2, band = self.run_download(["N45E006"], progress=lambda d, t: seen.append((d, t)))
+        self.assertEqual(paths2, paths)
+        self.assertEqual(band.reads, [])
+        _, band = self.run_download(["N45E006"], skip_existing=False, progress=lambda d, t: seen.append((d, t)))
+        self.assertEqual(seen[-1], (240, 240))
+
+    def test_cancel_leaves_no_file(self):
+        with self.assertRaises(gebco.Cancelled):
+            self.run_download(["N45E006"], cancelled=lambda: True)
+        self.assertEqual(os.listdir(self.tmp.name), [])
+
+    def test_read_error_is_explained(self):
+        class Broken(FakeBand):
+            def ReadAsArray(self, *a):
+                raise RuntimeError("connection reset")
+
+        with self.assertRaises(gebco.DownloadError) as ctx:
+            gebco.download_tiles(["N45E006"], self.tmp.name, tiles.parse_tile, opener=Broken)
+        self.assertIn("Network error", str(ctx.exception))
+        self.assertEqual(os.listdir(self.tmp.name), [])
+
+    def test_bad_name(self):
+        with self.assertRaises(gebco.DownloadError):
+            gebco.download_tiles(["hello"], self.tmp.name, tiles.parse_tile, opener=FakeBand)
+
+    def test_source_texts_have_a_french_translation(self):
+        from toposhape import download_tab, i18n
+
+        for table in (download_tab.SOURCE_TITLES, download_tab.SOURCE_NOTES, download_tab.SOURCE_CREDITS):
+            for key in download_tab.SOURCES:
+                self.assertIn(table[key], i18n.FR, table[key][:40])
+
+    def test_every_sea_tile_name_is_valid_for_gebco(self):
+        self.assertEqual(tiles.parse_tile("S90E179"), (-90, 179))
+        self.assertEqual(tiles.parse_tile("N89W180"), (89, -180))
 
 
 if __name__ == "__main__":

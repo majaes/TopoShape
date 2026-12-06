@@ -5,6 +5,9 @@ All notable changes to TopoShape are documented here. The format follows
 
 ## [Unreleased]
 
+### Changed
+- Download tab: an OpenStreetMap layer already present in the project is recognised, so the tiles can be picked on it right away (the basemap button follows the project, and no duplicate layer is added).
+
 ## [0.9.7] - 2026-12-06
 
 ### Fixed

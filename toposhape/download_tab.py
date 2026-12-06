@@ -398,8 +398,10 @@ class DownloadPage(QWidget):
         self._retry.setSingleShot(True)
         self._retry.timeout.connect(lambda: self.check_source(True))
         self._build()
+        self._sync_basemap()
         self._update_locks()
         QgsProject.instance().layersRemoved.connect(self._layers_removed)
+        QgsProject.instance().layersAdded.connect(self._layers_added)
         self.retranslate()
 
     # ------------------------------------------------------------------ i18n
@@ -718,6 +720,10 @@ class DownloadPage(QWidget):
     def _toggle_basemap(self, on):
         project = QgsProject.instance()
         if on:
+            if self._find_basemap():          # an OpenStreetMap layer is already in the project: use it
+                self._sync_basemap()
+                self._update_locks()
+                return
             uri = "type=xyz&url=https://tile.openstreetmap.org/%7Bz%7D/%7Bx%7D/%7By%7D.png&zmax=19&zmin=0"
             layer = QgsRasterLayer(uri, "OpenStreetMap", "wms")
             if not layer.isValid():
@@ -738,13 +744,31 @@ class DownloadPage(QWidget):
             self._basemap_id = None
             self._update_locks()
 
-    def _layers_removed(self, ids):
-        """The basemap was removed from the Layers panel: the button follows."""
-        if self._basemap_id and self._basemap_id in ids:
-            self._basemap_id = None
-            self.btn_osm.blockSignals(True)
-            self.btn_osm.setChecked(False)
-            self.btn_osm.blockSignals(False)
+    @staticmethod
+    def _find_basemap():
+        """Id of an OpenStreetMap raster layer of the project (added by this plugin or by the user), or None."""
+        for layer in QgsProject.instance().mapLayers().values():
+            if isinstance(layer, QgsRasterLayer) and "openstreetmap" in layer.source().lower():
+                return layer.id()
+        return None
+
+    def _sync_basemap(self):
+        """The basemap button follows the project: checked as soon as an OpenStreetMap layer is there, so that the
+        tiles can be picked on a map the user had already added."""
+        self._basemap_id = self._find_basemap()
+        self.btn_osm.blockSignals(True)
+        self.btn_osm.setChecked(self._basemap_id is not None)
+        self.btn_osm.blockSignals(False)
+
+    def _layers_added(self, _layers):
+        if not self._shut:
+            self._sync_basemap()
+            self._update_locks()
+
+    def _layers_removed(self, _ids):
+        """A layer was removed from the project (maybe the basemap, from the Layers panel): the button follows."""
+        if not self._shut:
+            self._sync_basemap()
             self._update_locks()
 
     def _update_locks(self):
@@ -763,6 +787,7 @@ class DownloadPage(QWidget):
         """Plugin unloaded: removes the grid and the tool from the canvas."""
         try:
             QgsProject.instance().layersRemoved.disconnect(self._layers_removed)
+            QgsProject.instance().layersAdded.disconnect(self._layers_added)
         except (TypeError, RuntimeError):
             pass
         self._shut = True

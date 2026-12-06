@@ -166,6 +166,10 @@
     ]
   },
   "releases": {
+    "0.9.7": {
+      "en": "Fix: GEBCO download blocked at 0 % behind a proxy (the system proxy is now used).",
+      "fr": "Correction : téléchargement GEBCO bloqué à 0 % derrière un proxy (le proxy du système est maintenant utilisé)."
+    },
     "0.9.6": {
       "en": "GEBCO download: steps shown in the log, faster fallback when the mirror does not answer.",
       "fr": "Téléchargement GEBCO : étapes affichées dans le journal, repli plus rapide quand le miroir ne répond pas."

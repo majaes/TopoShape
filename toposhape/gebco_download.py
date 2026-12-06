@@ -24,6 +24,7 @@ ROWS_PER_READ = 2                 # rows fetched per request, between two checks
 MIRROR_URL = "https://data.source.coop/ausantarctic/gebco/GEBCO_2026.tif"      # north-up cloud-optimized GeoTIFF
 TIMEOUT = "30"
 OPEN_TIMEOUT = "12"
+CONNECT_TIMEOUT = "8"
 
 
 class DownloadError(Exception):
@@ -49,20 +50,45 @@ def tile_path(name, folder):
     return os.path.join(folder, "GEBCO_%s.tif" % name)
 
 
+def proxy_for(url):
+    """The proxy the system uses for ``url`` (environment variables or the Windows Internet settings), or None.
+    GDAL does not read the Windows settings by itself, QGIS and urllib do: without this a machine that reaches the
+    Internet only through a proxy waits for minutes on every GDAL request."""
+    import urllib.parse
+    import urllib.request
+
+    try:
+        proxies = urllib.request.getproxies()
+        host = urllib.parse.urlparse(url).hostname or ""
+        if urllib.request.proxy_bypass(host):
+            return None
+        return proxies.get(urllib.parse.urlparse(url).scheme) or None
+    except Exception:       # noqa: BLE001  (a broken proxy setting must not stop a direct connection)
+        return None
+
+
+def configure(url, timeout, retry):
+    """Network options of GDAL for the CURRENT thread only (the download worker)."""
+    from osgeo import gdal
+
+    gdal.SetThreadLocalConfigOption("GDAL_HTTP_TIMEOUT", timeout)
+    gdal.SetThreadLocalConfigOption("GDAL_HTTP_CONNECTTIMEOUT", CONNECT_TIMEOUT)
+    gdal.SetThreadLocalConfigOption("GDAL_HTTP_MAX_RETRY", retry)
+    gdal.SetThreadLocalConfigOption("GDAL_HTTP_PROXY", proxy_for(url))
+
+
 def open_mirror(url=None):
     """Opens the cloud-optimized GeoTIFF mirror: rows run from the NORTH (``band.north_up`` is True)."""
     from osgeo import gdal
 
     try:
-        gdal.SetThreadLocalConfigOption("GDAL_HTTP_TIMEOUT", OPEN_TIMEOUT)      # fail fast: CEDA is the fallback
-        gdal.SetThreadLocalConfigOption("GDAL_HTTP_MAX_RETRY", "1")
+        configure(url or MIRROR_URL, OPEN_TIMEOUT, "0")           # fail fast: CEDA is the fallback
         ds = gdal.OpenEx("/vsicurl/" + (url or MIRROR_URL), gdal.OF_RASTER, allowed_drivers=["GTiff"])
     except RuntimeError as e:
         raise DownloadError("Cannot reach the GEBCO server: %s" % e)
     if ds is None or ds.RasterCount < 1 or (ds.RasterXSize, ds.RasterYSize) != (GRID_WIDTH, GRID_HEIGHT):
         raise DownloadError("Cannot reach the GEBCO server.")
-    gdal.SetThreadLocalConfigOption("GDAL_HTTP_TIMEOUT", TIMEOUT)
-    gdal.SetThreadLocalConfigOption("GDAL_HTTP_MAX_RETRY", "3")
+    configure(url or MIRROR_URL, TIMEOUT, "3")
     band = ds.GetRasterBand(1)
     band._dataset = ds
     band.north_up = True
@@ -86,8 +112,7 @@ def open_band(url=None):
     from osgeo import gdal
 
     try:
-        gdal.SetThreadLocalConfigOption("GDAL_HTTP_TIMEOUT", TIMEOUT)
-        gdal.SetThreadLocalConfigOption("GDAL_HTTP_MAX_RETRY", "3")
+        configure(url or URL, TIMEOUT, "3")
         # the HDF5 driver is asked explicitly: the netCDF driver cannot read a remote file on Windows
         ds = gdal.OpenEx("/vsicurl/" + (url or URL), gdal.OF_RASTER, allowed_drivers=["HDF5"])
     except RuntimeError as e:
@@ -168,7 +193,8 @@ def download_tiles(names, folder, parse_tile, progress=None, cancelled=None, ski
     finally:
         from osgeo import gdal
 
-        for key in ("GDAL_HTTP_TIMEOUT", "GDAL_HTTP_MAX_RETRY"):      # options of this worker thread only
+        for key in ("GDAL_HTTP_TIMEOUT", "GDAL_HTTP_CONNECTTIMEOUT", "GDAL_HTTP_MAX_RETRY",
+                    "GDAL_HTTP_PROXY"):      # options of this worker thread only
             gdal.SetThreadLocalConfigOption(key, None)
 
 

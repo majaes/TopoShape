@@ -5,6 +5,11 @@ All notable changes to TopoShape are documented here. The format follows
 
 ## [Unreleased]
 
+## [0.9.7] - 2026-12-06
+
+### Fixed
+- GEBCO download stuck at 0 % on a computer that reaches the Internet through a proxy: GDAL ignored the Windows proxy settings (QGIS and the SRTM download use them) and waited for minutes on every request. GDAL now uses the system proxy, with a shorter connection timeout.
+
 ## [0.9.6] - 2026-12-06
 
 ### Changed

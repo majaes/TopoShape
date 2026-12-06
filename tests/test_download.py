@@ -299,6 +299,19 @@ class GebcoTests(unittest.TestCase):
         self.assertEqual(int(data[0, 0]), ((y0 + 239) % 3000) * 10 + ((6 + 180) * 240) % 7)   # first row = north
         self.assertIn("4326", ds.GetProjection())
 
+    def test_gdal_uses_the_system_proxy(self):
+        import urllib.request
+
+        orig = urllib.request.getproxies, urllib.request.proxy_bypass
+        urllib.request.getproxies = lambda: {"https": "http://10.0.0.1:8080"}
+        urllib.request.proxy_bypass = lambda host: host == "localhost"
+        try:
+            self.assertEqual(gebco.proxy_for("https://data.source.coop/x.tif"), "http://10.0.0.1:8080")
+            self.assertIsNone(gebco.proxy_for("https://localhost/x.tif"))
+            self.assertIsNone(gebco.proxy_for("http://data.source.coop/x.tif"))
+        finally:
+            urllib.request.getproxies, urllib.request.proxy_bypass = orig
+
     def test_north_up_mirror_gives_the_same_tile_orientation(self):
         from osgeo import gdal
 

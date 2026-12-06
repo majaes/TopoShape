@@ -27,7 +27,3 @@ changelog=0.9.6
     * Download tab: pick SRTM or GEBCO (sea floor) tiles on the map, no account.
     0.9.2
     * Fixes: preview after first opening, layer list refresh, cancel cleanup, rotated rasters.
-    0.9.1
-    * Optional update channel; inactive support button.
-    0.9.0
-    * First public release.

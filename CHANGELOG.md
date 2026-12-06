@@ -5,6 +5,9 @@ All notable changes to TopoShape are documented here. The format follows
 
 ## [Unreleased]
 
+### Fixed
+- Sea-floor depths below -500 m (GEBCO) were treated as invalid and drawn blank; the valid range is now -11 500 m to 9 000 m, and the palette editor accepts it.
+
 ## [0.9.11] - 2026-12-06
 
 ### Fixed

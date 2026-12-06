@@ -163,7 +163,7 @@ class PaletteEditor(QWidget):
         self.table.insertRow(r)
         sp = QgsDoubleSpinBox()
         sp.setDecimals(0)
-        sp.setRange(-1000, 9000)
+        sp.setRange(-11500, 9000)
         sp.setShowClearButton(False)
         sp.setValue(int(value + 0.5) if value >= 0 else round(value))
         btn = QgsColorButton()

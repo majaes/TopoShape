@@ -84,6 +84,17 @@ class CoreTests(unittest.TestCase):
         self.assertFalse(ok)
         self.assertTrue(why)
 
+    def test_sea_floor_depths_are_valid_but_voids_are_not(self):
+        arr = np.array([[-8000.0, -600.0, 0.0, 4000.0, -32768.0, 12000.0]], np.float32)
+        self.assertEqual(core._valid_mask(arr, None).tolist(), [[True, True, True, True, False, False]])
+        path = os.path.join(tempfile.mkdtemp(), "bathy.tif")
+        ds = gdal.GetDriverByName("GTiff").Create(path, 20, 20, 1, gdal.GDT_Int16)
+        ds.SetGeoTransform((0, 0.004, 0, 1, 0, -0.004))
+        ds.GetRasterBand(1).WriteArray(np.linspace(-3000, 500, 400).reshape(20, 20).astype(np.int16))
+        ds = None
+        zmin, zmax = core.source_zrange(path)
+        self.assertLess(zmin, -2800)             # the depths below -500 m are part of the palette range
+
     def test_detect_accepts_gebco_grids_but_not_coarse_ones(self):
         def make(name, pixel, low):
             path = os.path.join(self.tmp.name, name)

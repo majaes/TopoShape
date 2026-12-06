@@ -70,6 +70,8 @@ def _remove_partial(path):
             os.remove(f)
 
 
+# Elevations outside this span (metres) are undeclared voids (SRTM voids are -32768); GEBCO goes down to -10 900
+MIN_VALID_Z, MAX_VALID_Z = -11500.0, 9000.0
 DEG_M_LAT = 110574.0   # meters per degree of latitude (approx. WGS84)
 DEG_M_LON = 111320.0   # meters per degree of longitude at the equator
 
@@ -153,7 +155,7 @@ def colorize(g, z, p, zmin, zmax):
 
 def auto_z_range(band, W, H, nodata):
     a = _read(band, buf_xsize=min(W, 2000), buf_ysize=min(H, 2000)).astype(np.float32)
-    ok = np.isfinite(a) & (a > -500.0) & (a < 9000.0)
+    ok = np.isfinite(a) & (a > MIN_VALID_Z) & (a < MAX_VALID_Z)
     if nodata is not None:
         ok &= a != np.float32(nodata)
     if not ok.any():
@@ -376,8 +378,8 @@ def _valid_mask(arr, nodata):
     valid = np.isfinite(arr)
     if nodata is not None:
         valid &= arr != np.float32(nodata)
-    # Out-of-range SRTM values (undeclared voids) are treated as invalid.
-    return valid & (arr > -500.0) & (arr < 9000.0)
+    # Out-of-range values (undeclared voids) are treated as invalid; the sea floor of GEBCO grids is valid.
+    return valid & (arr > MIN_VALID_Z) & (arr < MAX_VALID_Z)
 
 
 def run(src_path, dst_path, params=None, feedback=None):

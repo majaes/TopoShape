@@ -17,6 +17,8 @@ zone plate, et peut y mêler des couleurs d'altitude.
 
 ## Captures d'écran
 
+![TopoShape dans QGIS](docs/images/window_relief_en.png)
+
 | Relief gris | Relief en couleur |
 |---|---|
 | ![Relief gris](docs/images/map_gray.png) | ![Relief en couleur](docs/images/map_color.png) |
@@ -24,6 +26,14 @@ zone plate, et peut y mêler des couleurs d'altitude.
 | Panneau (bascule FR/EN en haut) | Onglet « À propos » |
 |---|---|
 | ![Panneau](docs/images/panel_fr.png) | ![À propos](docs/images/about_en.png) |
+
+**Onglet Télécharger** : choisissez des tuiles de 1° sur la carte (SRTM terres, GEBCO fonds marins), sans compte :
+
+![Onglet Télécharger](docs/images/download_fr.png)
+
+**Bathymétrie** (GEBCO, golfe de Guinée) avec une palette de fonds marins personnalisée :
+
+![Bathymétrie](docs/images/map_bathymetry.png)
 
 La **légende d'altitude** s'utilise dans une mise en page ou s'exporte en image :
 

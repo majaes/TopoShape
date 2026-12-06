@@ -17,6 +17,8 @@ escarpments, even on flat terrain, and can blend in elevation colors.
 
 ## Screenshots
 
+![TopoShape in QGIS](docs/images/window_relief_en.png)
+
 **Gray relief** (live preview on the visible map area) and **color relief** (elevation palette + relief):
 
 | Gray relief | Color relief |
@@ -28,6 +30,14 @@ escarpments, even on flat terrain, and can blend in elevation colors.
 | Settings | About |
 |---|---|
 | ![Panel](docs/images/panel_en.png) | ![About tab](docs/images/about_en.png) |
+
+**Download tab**: pick 1° tiles on the map (SRTM land, GEBCO sea floor), no account needed:
+
+![Download tab](docs/images/download_en.png)
+
+**Bathymetry** (GEBCO, Gulf of Guinea) with a custom sea-floor palette:
+
+![Bathymetry](docs/images/map_bathymetry.png)
 
 The **elevation legend** can be used in print layouts or exported as an image:
 

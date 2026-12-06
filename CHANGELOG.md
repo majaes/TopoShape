@@ -5,6 +5,11 @@ All notable changes to TopoShape are documented here. The format follows
 
 ## [Unreleased]
 
+## [0.9.9] - 2026-12-06
+
+### Fixed
+- Unloading or reinstalling the plugin no longer fails with « 'NoneType' object has no attribute 'removeAction' »: every unloading step is independent, a failing step is written to the log instead of leaving the plugin half unloaded, and unloading can run more than once.
+
 ## [0.9.8] - 2026-12-06
 
 ### Changed

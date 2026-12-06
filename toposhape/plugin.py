@@ -98,33 +98,45 @@ class TopoShapePlugin:
             settings.setValue(settings_key, True)
         self.action.setChecked(True)   # shows the docked panel
 
-    def unload(self):
-        i18n.remove_listener(self._retranslate)
-        if self.action is not None:
-            self.iface.pluginMenu().removeAction(self.action)
-            self.iface.rasterMenu().removeAction(self.action)
-            self.toolbar.removeAction(self.action)
-            self.toolbar.deleteLater()
-            self.toolbar = None
-            if self.dialog is not None:
-                i18n.remove_listener(self.dialog.retranslate)
-                self.dialog.disconnect_project()
-                self.dialog.download.shutdown()
-                self.dialog.preview.remove()
-            if self.dock is not None:
-                self.iface.removeDockWidget(self.dock)
-                self.dock.deleteLater()
-            self.dock = None
-            self.dialog = None
-            self.action = None
-        if self.provider is not None:
-            QgsApplication.processingRegistry().removeProvider(self.provider)
-            self.provider = None
+    @staticmethod
+    def _safe(step, *args):
+        """Runs one unloading step; a failure is logged and never leaves the plugin half unloaded."""
         try:
-            QgsApplication.instance().aboutToQuit.disconnect(self._clean_temp)
-        except (TypeError, RuntimeError):
-            pass
-        self._clean_temp()
+            step(*args)
+        except Exception as e:  # noqa: BLE001
+            log.warning("Unloading TopoShape: %s failed: %s: %s" % (getattr(step, "__name__", "a step"),
+                                                                    type(e).__name__, e))
+
+    def unload(self):
+        """Removes everything the plugin added. Every step is independent and the method can run more than once."""
+        self._safe(i18n.remove_listener, self._retranslate)
+        action, toolbar = self.action, self.toolbar
+        self.action = self.toolbar = None
+        if action is not None:
+            for menu in (self.iface.pluginMenu(), self.iface.rasterMenu()):
+                if menu is not None:
+                    self._safe(menu.removeAction, action)
+            if toolbar is not None:
+                self._safe(toolbar.removeAction, action)
+        if toolbar is not None:
+            self._safe(toolbar.deleteLater)
+        dialog, dock = self.dialog, self.dock
+        self.dialog = self.dock = None
+        if dialog is not None:
+            self._safe(i18n.remove_listener, dialog.retranslate)
+            self._safe(dialog.disconnect_project)
+            self._safe(dialog.download.shutdown)
+            self._safe(dialog.preview.remove)
+        if dock is not None:
+            self._safe(self.iface.removeDockWidget, dock)
+            self._safe(dock.deleteLater)
+        provider, self.provider = self.provider, None
+        if provider is not None:
+            self._safe(QgsApplication.processingRegistry().removeProvider, provider)
+        app = QgsApplication.instance()
+        if app is not None:
+            self._safe(app.aboutToQuit.disconnect, self._clean_temp)
+        self._safe(self._clean_temp)
 
     def _retranslate(self):
         """Language change: action tooltip and panel title."""

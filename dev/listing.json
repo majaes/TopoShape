@@ -166,6 +166,10 @@
     ]
   },
   "releases": {
+    "0.9.9": {
+      "en": "Fix: error when unloading or reinstalling the plugin.",
+      "fr": "Correction : erreur au déchargement ou à la réinstallation du plugin."
+    },
     "0.9.8": {
       "en": "Download tab: an OpenStreetMap layer already in the project is used to pick tiles right away.",
       "fr": "Onglet Télécharger : une couche OpenStreetMap déjà dans le projet sert directement à choisir les tuiles."

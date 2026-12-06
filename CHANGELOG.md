@@ -5,6 +5,11 @@ All notable changes to TopoShape are documented here. The format follows
 
 ## [Unreleased]
 
+## [0.9.10] - 2026-12-06
+
+### Fixed
+- `metadata.txt` could not be read by plugins.qgis.org (a `%` sign in the changelog); the sign is removed and a test now parses the file the way the repository does.
+
 ## [0.9.9] - 2026-12-06
 
 ### Fixed

@@ -31,6 +31,16 @@ class MetadataTests(unittest.TestCase):
         with open(os.path.join(ROOT, "CHANGELOG.md"), encoding="utf8") as f:
             self.assertRegex(f.read(), r"## \[%s\]" % re.escape(version))
 
+    def test_metadata_is_readable_by_the_plugin_repository(self):
+        """plugins.qgis.org parses metadata.txt with a plain ConfigParser (interpolation on): a stray % is refused."""
+        import configparser
+        import os
+
+        cfg = configparser.ConfigParser()
+        path = os.path.join(os.path.dirname(__file__), "..", "toposhape", "metadata.txt")
+        self.assertTrue(cfg.read(path, encoding="utf8"))
+        self.assertIn("changelog", cfg["general"])
+
     def test_metadata_changelog_is_brief(self):
         lines = build_zip.metadata()["changelog"].splitlines()
         self.assertLessEqual(len(lines), 12)

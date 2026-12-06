@@ -166,6 +166,10 @@
     ]
   },
   "releases": {
+    "0.9.10": {
+      "en": "Fix: metadata.txt readable by the plugin repository.",
+      "fr": "Correction : metadata.txt lisible par le dépôt de plugins."
+    },
     "0.9.9": {
       "en": "Fix: error when unloading or reinstalling the plugin.",
       "fr": "Correction : erreur au déchargement ou à la réinstallation du plugin."

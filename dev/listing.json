@@ -166,6 +166,10 @@
     ]
   },
   "releases": {
+    "0.9.13": {
+      "en": "The plugin is no longer flagged experimental.",
+      "fr": "Le plugin n'est plus signalé comme expérimental."
+    },
     "0.9.12": {
       "en": "Fix: sea-floor depths below -500 m are no longer drawn blank.",
       "fr": "Correction : les profondeurs sous -500 m ne sont plus affichées en blanc."

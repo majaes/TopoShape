@@ -5,6 +5,11 @@ All notable changes to TopoShape are documented here. The format follows
 
 ## [Unreleased]
 
+## [0.9.13] - 2026-12-06
+
+### Changed
+- The plugin is no longer flagged experimental in `metadata.txt`.
+
 ## [0.9.12] - 2026-12-06
 
 ### Fixed

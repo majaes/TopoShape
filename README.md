@@ -5,7 +5,7 @@ configurable elevation tints and a live preview.
 
 ![QGIS 3.44+ / 4.x](https://img.shields.io/badge/QGIS-3.44%2B%20%7C%204.x-589632?logo=qgis&logoColor=white)
 ![License: GPL v3+](https://img.shields.io/badge/license-GPL%20v3%2B-blue)
-![Version](https://img.shields.io/badge/version-0.9.11-orange)
+![Version](https://img.shields.io/badge/version-0.9.12-orange)
 ![Languages: EN / FR](https://img.shields.io/badge/UI-English%20%7C%20Fran%C3%A7ais-lightgrey)
 
 *[Version française](README.fr.md)*

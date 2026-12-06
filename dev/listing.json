@@ -166,6 +166,10 @@
     ]
   },
   "releases": {
+    "0.9.12": {
+      "en": "Fix: sea-floor depths below -500 m are no longer drawn blank.",
+      "fr": "Correction : les profondeurs sous -500 m ne sont plus affichées en blanc."
+    },
     "0.9.11": {
       "en": "Passes the repository security scan and Qt6 check; description mentions GEBCO.",
       "fr": "Passe l'analyse de sécurité et le contrôle Qt6 du dépôt ; la description mentionne GEBCO."

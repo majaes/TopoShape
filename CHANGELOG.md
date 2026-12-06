@@ -5,6 +5,15 @@ All notable changes to TopoShape are documented here. The format follows
 
 ## [Unreleased]
 
+## [0.9.11] - 2026-12-06
+
+### Fixed
+- Security scan of plugins.qgis.org: the only critical finding (a silent `try/except/pass` when restoring the map view) now writes to the log.
+- Qt6 compatibility check: every Qt/QGIS enumeration is written in its scoped form (`QgsTask.Flag.CanCancel`, `Qt.DockWidgetArea.RightDockWidgetArea`, ...), the Qt5 fallbacks are removed (QGIS 3.44 already provides them).
+
+### Changed
+- `metadata.txt`: the deprecated `supportsQt6` flag is removed (`qgisMaximumVersion=4.99` already declares QGIS 4); the description mentions the GEBCO source.
+
 ## [0.9.10] - 2026-12-06
 
 ### Fixed

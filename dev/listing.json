@@ -166,6 +166,10 @@
     ]
   },
   "releases": {
+    "0.9.11": {
+      "en": "Passes the repository security scan and Qt6 check; description mentions GEBCO.",
+      "fr": "Passe l'analyse de sécurité et le contrôle Qt6 du dépôt ; la description mentionne GEBCO."
+    },
     "0.9.10": {
       "en": "Fix: metadata.txt readable by the plugin repository.",
       "fr": "Correction : metadata.txt lisible par le dépôt de plugins."

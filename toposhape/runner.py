@@ -21,10 +21,7 @@ _tasks = []  # references that keep tasks alive (no garbage collection)
 def temp_root():
     """Temporary folder as QGIS knows it (long form, forward slashes): layers stored in it get the
     “temporary layer” indicator (QgsMapLayer.isTemporary)."""
-    try:
-        loc = QStandardPaths.writableLocation(QStandardPaths.StandardLocation.TempLocation)
-    except AttributeError:
-        loc = QStandardPaths.writableLocation(QStandardPaths.TempLocation)
+    loc = QStandardPaths.writableLocation(QStandardPaths.StandardLocation.TempLocation)
     return loc or tempfile.gettempdir()
 
 
@@ -36,10 +33,7 @@ def _level(name):
 
 
 def _can_cancel():
-    try:
-        return QgsTask.Flag.CanCancel
-    except AttributeError:
-        return QgsTask.CanCancel
+    return QgsTask.Flag.CanCancel
 
 
 class ReliefTask(QgsTask):

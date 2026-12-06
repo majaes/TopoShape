@@ -48,10 +48,7 @@ def _level(name):
 
 
 def _can_cancel():
-    try:
-        return QgsTask.Flag.CanCancel
-    except AttributeError:
-        return QgsTask.CanCancel
+    return QgsTask.Flag.CanCancel
 
 
 def _index_arrays(source="srtm"):
@@ -594,10 +591,7 @@ class DownloadPage(QWidget):
         lay.addWidget(lbl)
         self.folder = QgsFileWidget()
         self.folder.setMinimumHeight(30)
-        try:
-            self.folder.setStorageMode(QgsFileWidget.StorageMode.GetDirectory)
-        except AttributeError:
-            self.folder.setStorageMode(QgsFileWidget.GetDirectory)
+        self.folder.setStorageMode(QgsFileWidget.StorageMode.GetDirectory)
         self._t(self.folder.setDialogTitle, "Choose the download folder")
         self.folder.setFilePath(QgsSettings().value(SETTINGS_FOLDER, "") or "")
         self.folder.fileChanged.connect(self._folder_changed)
@@ -705,8 +699,8 @@ class DownloadPage(QWidget):
                     return
                 self.canvas.setExtent(box)
                 self.canvas.refresh()
-            except Exception:       # a failed restore must never break the toggle
-                pass
+            except Exception as e:      # noqa: BLE001  (a failed restore must never break the toggle)
+                log.warning("Could not restore the map view: %s" % e)
         return restore
 
     def _basemap_toggled(self, on):

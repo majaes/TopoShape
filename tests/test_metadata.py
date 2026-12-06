@@ -50,7 +50,9 @@ class MetadataTests(unittest.TestCase):
         meta = build_zip.metadata()
         self.assertTrue(meta["homepage"].startswith("https://"))
         self.assertEqual(meta["qgisminimumversion"], "3.44")
-        self.assertEqual(meta["supportsqt6"].lower(), "true")
+        self.assertNotIn("supportsqt6", meta)                 # deprecated: qgisMaximumVersion declares QGIS 4
+        major, minor = (int(x) for x in meta["qgismaximumversion"].split(".")[:2])
+        self.assertGreaterEqual((major, minor), (4, 99))
 
     def test_zip_contains_licence_and_listing(self):
         with zipfile.ZipFile(build_zip.main()) as z:

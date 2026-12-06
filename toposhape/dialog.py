@@ -39,10 +39,7 @@ def _msg_level(name):
 
 
 def _storage_save():
-    try:
-        return QgsFileWidget.StorageMode.SaveFile
-    except AttributeError:
-        return QgsFileWidget.SaveFile
+    return QgsFileWidget.StorageMode.SaveFile
 
 
 class LabeledSlider(QWidget):

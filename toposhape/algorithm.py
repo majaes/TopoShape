@@ -11,7 +11,6 @@ from qgis.core import (
     QgsProcessingLayerPostProcessorInterface,
     QgsProcessingParameterBand,
     QgsProcessingParameterBoolean,
-    QgsProcessingParameterDefinition,
     QgsProcessingParameterEnum,
     QgsProcessingParameterNumber,
     QgsProcessingParameterRasterDestination,
@@ -38,17 +37,11 @@ def _number_type(name):
 
 
 def _advanced_flag():
-    try:
-        return Qgis.ProcessingParameterFlag.Advanced
-    except AttributeError:
-        return QgsProcessingParameterDefinition.FlagAdvanced
+    return Qgis.ProcessingParameterFlag.Advanced
 
 
 def _stretch_algo():
-    try:
-        return QgsContrastEnhancement.ContrastEnhancementAlgorithm.StretchToMinimumMaximum
-    except AttributeError:
-        return QgsContrastEnhancement.StretchToMinimumMaximum
+    return QgsContrastEnhancement.ContrastEnhancementAlgorithm.StretchToMinimumMaximum
 
 
 def _parse_stops(text):
@@ -130,11 +123,7 @@ class ReliefRevealAlgorithm(QgsProcessingAlgorithm):
 
     def flags(self):
         # Stays usable (processing.run, scripts) but hidden from the toolbox.
-        try:
-            hide = Qgis.ProcessingAlgorithmFlag.HideFromToolbox
-        except AttributeError:
-            hide = QgsProcessingAlgorithm.FlagHideFromToolbox
-        return super().flags() | hide
+        return super().flags() | Qgis.ProcessingAlgorithmFlag.HideFromToolbox
 
     def group(self):
         return "TopoShape"

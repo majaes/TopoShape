@@ -25,10 +25,7 @@ ALG_ID = "toposhape:revealrelief"
 
 
 def _right_area():
-    try:
-        return Qt.DockWidgetArea.RightDockWidgetArea
-    except AttributeError:
-        return Qt.RightDockWidgetArea
+    return Qt.DockWidgetArea.RightDockWidgetArea
 
 
 class TopoShapeProvider(QgsProcessingProvider):

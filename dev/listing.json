@@ -166,6 +166,10 @@
     ]
   },
   "releases": {
+    "0.9.8": {
+      "en": "Download tab: an OpenStreetMap layer already in the project is used to pick tiles right away.",
+      "fr": "Onglet Télécharger : une couche OpenStreetMap déjà dans le projet sert directement à choisir les tuiles."
+    },
     "0.9.7": {
       "en": "Fix: GEBCO download blocked at 0 % behind a proxy (the system proxy is now used).",
       "fr": "Correction : téléchargement GEBCO bloqué à 0 % derrière un proxy (le proxy du système est maintenant utilisé)."

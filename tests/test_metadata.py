@@ -16,6 +16,13 @@ sys.path.insert(0, os.path.join(ROOT, "dev"))
 import build_zip  # noqa: E402
 
 
+class SupportLinkTests(unittest.TestCase):
+    def test_support_url(self):
+        from toposhape import about
+
+        self.assertEqual(about.SUPPORT_URL, "https://boutique.anbmng.com/prd_aqlibv1z")
+
+
 class MetadataTests(unittest.TestCase):
     def test_listing_builds(self):
         listing = build_zip.build_listing()

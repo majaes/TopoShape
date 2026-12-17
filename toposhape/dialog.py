@@ -11,15 +11,15 @@ import traceback
 
 from qgis.core import Qgis, QgsApplication, QgsIconUtils, QgsProject, QgsRasterLayer
 from qgis.gui import QgsCollapsibleGroupBox, QgsDoubleSpinBox, QgsFileWidget
-from qgis.PyQt.QtCore import QSize, Qt, QTimer, pyqtSignal
-from qgis.PyQt.QtGui import QIcon
+from qgis.PyQt.QtCore import QSize, Qt, QTimer, QUrl, pyqtSignal
+from qgis.PyQt.QtGui import QDesktopServices, QIcon
 from qgis.PyQt.QtWidgets import (
     QButtonGroup, QCheckBox, QComboBox, QFileDialog, QFormLayout, QHBoxLayout, QLabel, QMessageBox, QProgressBar,
     QPushButton, QScrollArea, QSlider, QTabWidget, QTextBrowser, QTextEdit, QToolButton, QVBoxLayout, QWidget,
 )
 
 from . import core, detect, i18n, log, updates
-from .about import about_html
+from .about import SUPPORT_URL, about_html
 from .download_tab import DownloadPage
 from .i18n import tr
 from .palette_widget import PaletteEditor, _icon_button
@@ -441,11 +441,11 @@ class ReliefDialog(QWidget):
             hb.addWidget(b)
         root.addLayout(hb)
 
-        # donation page not set up yet: the button stays inactive (it sends nothing and contacts no server)
+        # opens the donation page in the external browser; nothing is stored or sent by the plugin
         self.btn_support = QPushButton()
         self._t(self.btn_support.setText, "Support TopoShape")
-        self._t(self.btn_support.setToolTip, "Coming soon: support the development of TopoShape")
-        self.btn_support.setEnabled(False)
+        self._t(self.btn_support.setToolTip, "Support the development of TopoShape (opens the donation page)")
+        self.btn_support.clicked.connect(lambda: QDesktopServices.openUrl(QUrl(SUPPORT_URL)))
         root.addWidget(self.btn_support)
 
         self.btn_browse.clicked.connect(self.browse)

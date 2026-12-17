@@ -5,6 +5,11 @@ All notable changes to TopoShape are documented here. The format follows
 
 ## [Unreleased]
 
+## [0.9.14] - 2026-12-17
+
+### Changed
+- The "Support TopoShape" button is active: it opens the donation page (https://boutique.anbmng.com/prd_aqlibv1z) in the external browser. The plugin stores and sends nothing.
+
 ## [0.9.13] - 2026-12-06
 
 ### Changed

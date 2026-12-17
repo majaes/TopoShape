@@ -166,6 +166,10 @@
     ]
   },
   "releases": {
+    "0.9.14": {
+      "en": "The Support button opens the donation page in your browser.",
+      "fr": "Le bouton Soutenir ouvre la page de don dans votre navigateur."
+    },
     "0.9.13": {
       "en": "The plugin is no longer flagged experimental.",
       "fr": "Le plugin n'est plus signalé comme expérimental."

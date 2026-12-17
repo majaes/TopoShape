@@ -11,6 +11,7 @@ TRACKER = REPO + "/issues"
 DOCS = REPO + "#readme"
 CHANGELOG = REPO + "/blob/main/CHANGELOG.md"
 LICENSE_URL = "https://www.gnu.org/licenses/gpl-3.0.html"
+SUPPORT_URL = "https://boutique.anbmng.com/prd_aqlibv1z"      # donation page (opens in the browser)
 DEVELOPER = "ANABA MANGA"
 DEVELOPER_PROFILE = "https://github.com/majaes"
 

@@ -181,7 +181,8 @@ FR = {
         "d'extensions pour le voir)",
     "The anbmng.com repository was removed": "Le dépôt anbmng.com a été retiré",
     "Support TopoShape": "Soutenir TopoShape",
-    "Coming soon: support the development of TopoShape": "Bientôt : soutenir le développement de TopoShape",
+    "Support the development of TopoShape (opens the donation page)": (
+        "Soutenir le développement de TopoShape (ouvre la page de don)"),
     # --- À propos (étiquettes)
     "Developer": "Développeur",
     "Links": "Liens",
